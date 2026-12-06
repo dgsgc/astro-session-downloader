@@ -66,12 +66,21 @@ fi
 # --- Python and its packages ---------------------------------------------------------------------
 "$py" -c 'import sys; assert sys.version_info >= (3, 11)' 2>/dev/null \
   || fail "needs Python 3.11 or later (Raspberry Pi OS Bookworm or newer has it). Found: $("$py" --version 2>&1 || echo none)"
+make_venv() { rm -rf "$venv"; "$py" -m venv "$venv" >/dev/null 2>&1; }
 if [ ! -x "$venv/bin/python" ]; then
   say "Making a Python environment in $venv"
-  "$py" -m venv "$venv" 2>/dev/null || {
-    rm -rf "$venv"
-    fail "Python can't make a virtual environment. Install it with: sudo apt install python3-venv"
-  }
+  if ! make_venv; then
+    # Debian, Ubuntu and Raspberry Pi OS keep this part of Python in a separate package.
+    if command -v apt-get >/dev/null 2>&1; then
+      say "Installing Python's virtual environment package (python3-venv); it may ask for your password"
+      sudo apt-get install -y python3-venv >/dev/null \
+        || { sudo apt-get update >/dev/null && sudo apt-get install -y python3-venv >/dev/null; } || true
+    fi
+    make_venv || {
+      rm -rf "$venv"
+      fail "Python can't make a virtual environment. Install it with: sudo apt install python3-venv"
+    }
+  fi
 fi
 say "Installing the Python packages (a few minutes on a Raspberry Pi Zero)"
 "$venv/bin/python" -m pip install --quiet --disable-pip-version-check -r "$here/requirements.txt" \

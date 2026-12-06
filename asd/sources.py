@@ -95,6 +95,12 @@ class SmbSource:
         self.label = f"//{rig.host}/{rig.share}"
         user = rig.username or "guest"
         try:
+            # A guest session has no signing key, so SMB 3's check of the negotiated dialect
+            # (secure negotiate) can't be done and smbprotocol would refuse the share. Only for guests.
+            smbclient.ClientConfig(require_secure_negotiate=bool(rig.username))
+        except TypeError:           # older smbprotocol without the option
+            pass
+        try:
             try:
                 # ASIAIRs share as guest, and guest sessions can't sign messages.
                 smbclient.register_session(rig.host, username=user, password=rig.password,

@@ -28,7 +28,7 @@ Downloads are on the [releases page](https://github.com/dgsgc/astro-session-down
 
 The Mac and Windows apps have Python and everything else inside. They aren't signed by Apple or Microsoft yet, so the first time you open them your computer warns you: the guides say how to open them anyway.
 
-**Linux and Raspberry Pi** (Raspberry Pi OS Bookworm or newer, or any Linux with Python 3.11): download the source code and run `tools/install_service_linux.sh` from its folder. It installs the Python packages in a private environment (`.venv`, so nothing system-wide), starts the downloader now and at every boot, and asks whether you want to set it up from other computers on your network: say yes on a Pi without a screen, then open `http://<the Pi's name>.local:8090` from your phone or computer. `tools/install_service_linux.sh --remove` takes it off again.
+**Linux and Raspberry Pi** (Raspberry Pi OS Bookworm or newer, or any Linux with Python 3.11 or later and systemd): download the source code and run `tools/install_service_linux.sh` from its folder, as your normal user. It installs the Python packages in a private environment (`.venv`, so nothing system-wide; on Raspberry Pi OS, Debian and Ubuntu it first adds Python's `python3-venv` package if it's missing, which may ask for your password), starts the downloader now and at every boot, and asks whether you want to set it up from other computers on your network: say yes on a Pi without a screen, then open `http://<the Pi's name>.local:8090` from your phone or computer. `tools/install_service_linux.sh --remove` takes it off again.
 
 **From source** on any system with Python 3.11 or later:
 
