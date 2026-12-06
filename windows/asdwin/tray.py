@@ -113,6 +113,11 @@ class Tray:
         return last.get("title", "")
 
     @property
+    def update(self):
+        cfg = self.svc.cfg
+        return self.svc.updates.available if cfg and cfg.notify.check_updates else None
+
+    @property
     def schedule_line(self) -> str:
         cfg = self.svc.cfg
         if not (cfg and self.set_up):
@@ -172,6 +177,8 @@ def build_menu(t: Tray, quit_fn):
     return Menu(
         Item(lambda _: t.status_line, None, enabled=False),
         Item(lambda _: t.schedule_line, None, enabled=False, visible=lambda _: bool(t.schedule_line)),
+        Item(lambda _: f"Version {t.update['version']} Is Out…" if t.update else "",
+             lambda icon, item: t.update and webbrowser.open(t.update["url"]), visible=lambda _: bool(t.update)),
         Menu.SEPARATOR,
         Item(lambda _: "Open Settings and Status…" if t.set_up else "Set Up…", do(t.open_page), default=True),
         Item(lambda _: "Downloading…" if t.svc.running() else "Download Now", do(t.download_now),

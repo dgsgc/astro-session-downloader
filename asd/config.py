@@ -62,6 +62,7 @@ class Notify:
     ntfy_url: str = ""              # e.g. "https://ntfy.sh/a-long-random-topic-name" (free phone app)
     discord_webhook: str = ""
     only_problems: bool = False     # True: phone/chat only when something needs a look
+    check_updates: bool = True      # once a day, ask GitHub whether a newer version is out
 
 
 @dataclass

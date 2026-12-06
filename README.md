@@ -46,7 +46,7 @@ Run it on a computer that's on, or wakes up, in the morning, on the same network
 On the settings page:
 
 1. **Where the frames go:** your download folder. If it's on an external drive, put the drive under **External drive** (the page suggests it), so nothing is downloaded while the drive is unplugged.
-2. **Your ASIAIRs:** a name, a short telescope name for the folders, and the address (from the ASIAIR app or your router; give it a fixed address in your router if you can). Click **Find shares** and pick the storage holding your images: usually **EMMC Images**.
+2. **Your ASIAIRs:** click **Find ASIAIRs** (with the ASIAIRs switched on) and click each one it finds, or **Add one by hand** with the address from the ASIAIR app or your router. Give each a name and a short telescope name for the folders, and a fixed address in your router if you can. Click **Find shares** and pick the storage holding your images: usually **EMMC Images**.
    Tick **Also copy flats** if your plans take flats (ASIAIR autorun flats, for example).
 3. **When:** 08:00 by default. If the computer is off or asleep then, it catches up when it's back, until 18:00. **Start as soon as imaging is over** is on by default (see below); add your latitude and longitude (**Use this computer's location** fills them in) so it can also go by dawn.
 4. **Alerts:** on this computer, and optionally your phone (ntfy) or Discord. **Send a test alert** to check.
@@ -75,6 +75,10 @@ On the settings page:
 **What if a file of the same name is already there?** Same size: skipped as already copied. Different size: both are left untouched and the alert says "needs a look".
 
 **Does it upset imaging?** It only reads files, and waits until the ASIAIR has stopped saving frames. Through the night it lists each rig's frames every 5 minutes (a few seconds' work) and listens to its guiding events; it never sends the ASIAIR anything. Untick **Start as soon as imaging is over** if you'd rather nothing touched the ASIAIRs until morning.
+
+**How does Find ASIAIRs work?** ASIAIRs don't announce themselves, so it tries every address on your home network for an ASIAIR's guiding port (4400) and file sharing, together. It only opens and closes a connection: nothing is sent. It takes a few seconds, and finds only ASIAIRs that are on and joined to your home Wi-Fi.
+
+**How do I hear about new versions?** Once a day the app asks GitHub for the latest version number (nothing about you is sent). When there's a newer one, the page and the menu say so, with a link to download it; install it over the old one and your settings are kept. Turn it off under **Alerts**.
 
 **Can I open the page from my phone?** Set `host = "0.0.0.0"` under `[web]` in the settings file to view it from other devices on your network. Changing settings still only works on the computer it runs on, unless you also set `changes_from_lan = true`.
 

@@ -77,6 +77,8 @@ button:disabled { opacity: .5; cursor: default; }
 .msg.good { color: var(--green-lt); }
 .banner { border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; background: #2a2316; color: var(--amber-lt); }
 .banner.bad { background: #2c1717; color: var(--red-lt); }
+.banner.update { background: #14261b; color: var(--green-lt); }
+.banner.update a { color: inherit; font-weight: 600; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
@@ -155,7 +157,9 @@ code { font-size: 13px; }
   <h2>Your ASIAIRs</h2>
   <p class="hint">Each ASIAIR must be on your home network (station mode), not only its own hotspot. Its address is in the ASIAIR app or your router's device list; give it a fixed address in your router if you can.</p>
   <div id="rigs"></div>
-  <div class="buttons"><button type="button" id="btn-add-rig">Add an ASIAIR</button></div>
+  <div class="buttons"><button type="button" id="btn-find-rigs">Find ASIAIRs</button><button type="button" id="btn-add-rig">Add one by hand</button></div>
+  <div class="msg" id="find-msg"></div>
+  <div class="shares" id="find-out"></div>
 </section>
 
 <section data-tab="when">
@@ -188,6 +192,8 @@ code { font-size: 13px; }
   <label for="discord_webhook">Discord channel webhook (optional)</label>
   <input type="text" id="discord_webhook" placeholder="https://discord.com/api/webhooks/…">
   <label class="inline"><input type="checkbox" id="only_problems"> Phone and Discord only when something needs a look</label>
+  <label class="inline"><input type="checkbox" id="check_updates"> Tell me when a new version is out</label>
+  <div class="hint">Once a day it asks GitHub for the latest version number. Nothing about you or your settings is sent.</div>
   <div class="buttons"><button type="button" id="btn-test-notify">Send a test alert</button></div>
   <div class="msg" id="notify-msg"></div>
 </section>
@@ -279,6 +285,8 @@ function renderStatus() {
   const b = [];
   if (s.config_error) b.push(`<div class="banner bad">The settings file has a problem: ${esc(s.config_error)}</div>`);
   if (s.problems.length) b.push(`<div class="banner">To finish setting up: ${s.problems.map(esc).join(" ")}</div>`);
+  if (s.update) b.push(`<div class="banner update">Version ${esc(s.update.version)} is out (you have ${esc(s.version)}). ` +
+    `<a href="${esc(s.update.url)}" target="_blank" rel="noopener">See what's new and download it</a></div>`);
   $("banners").innerHTML = b.join("");
 
   const tb = document.querySelector("#history tbody");
@@ -352,6 +360,7 @@ function fillForm(c) {
   $("ntfy_url").value = c.notify.ntfy_url;
   $("discord_webhook").value = c.notify.discord_webhook;
   $("only_problems").checked = c.notify.only_problems;
+  $("check_updates").checked = c.notify.check_updates;
   $("rigs").innerHTML = "";
   (c.rig.length ? c.rig : []).forEach(addRig);
   if (!c.rig.length) addRig({name: "ASIAIR", scope: "", host: "", share: "EMMC Images", enabled: true});
@@ -392,6 +401,7 @@ function readForm() {
   c.notify.ntfy_url = $("ntfy_url").value.trim();
   c.notify.discord_webhook = $("discord_webhook").value.trim();
   c.notify.only_problems = $("only_problems").checked;
+  c.notify.check_updates = $("check_updates").checked;
   c.rig = [...document.querySelectorAll("#rigs .rig")].map(el => {
     const v = (k) => el.querySelector(".f-" + k).value.trim();
     return {name: v("name") || "ASIAIR", scope: v("scope"), host: v("host"), share: v("share"),
@@ -477,16 +487,56 @@ $("settings").addEventListener("submit", async (e) => {
   } catch (err) { m.textContent = err.message; m.className = "msg bad"; }
 });
 $("schedule_early").addEventListener("change", earlyOpts);
+function asdLocated(lat, lon) {
+  $("schedule_lat").value = lat.toFixed(2);
+  $("schedule_lon").value = lon.toFixed(2);
+  const msg = $("locate-msg");
+  msg.textContent = "Filled in: remember to save."; msg.className = "msg good"; markDirty();
+}
+function asdLocateFailed(text) {
+  const msg = $("locate-msg");
+  msg.textContent = text; msg.className = "msg bad";
+}
 $("btn-locate").onclick = () => {
   const msg = $("locate-msg");
-  if (!navigator.geolocation) { msg.textContent = "This browser can't tell. Type it in (a map app shows it)."; msg.className = "msg bad"; return; }
+  const app = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.locate;
+  if (!app && !navigator.geolocation) { asdLocateFailed("This browser can't tell. Type it in (a map app shows it)."); return; }
   msg.textContent = "Asking…"; msg.className = "msg";
-  navigator.geolocation.getCurrentPosition((p) => {
-    $("schedule_lat").value = p.coords.latitude.toFixed(2);
-    $("schedule_lon").value = p.coords.longitude.toFixed(2);
-    msg.textContent = "Filled in: remember to save."; msg.className = "msg good"; markDirty();
-  }, () => { msg.textContent = "Not available. Type it in (a map app shows it); two decimals is plenty."; msg.className = "msg bad"; },
-  {timeout: 15000});
+  if (app) {                                           // the Mac app's window asks macOS itself
+    app.postMessage(null);
+    setTimeout(() => { if (msg.textContent === "Asking…") asdLocateFailed(
+      "macOS couldn't find this Mac's location (it needs Wi-Fi turned on). Type it in (a map app shows it)."); }, 20000);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition((p) => asdLocated(p.coords.latitude, p.coords.longitude),
+    () => asdLocateFailed("Not available. Type it in (a map app shows it); two decimals is plenty."),
+    {timeout: 15000});
+};
+$("btn-find-rigs").onclick = async () => {
+  const msg = $("find-msg"), out = $("find-out");
+  msg.textContent = "Looking through your network (a few seconds)…"; msg.className = "msg"; out.innerHTML = "";
+  try {
+    const j = await api("/api/find-asiairs", {});
+    if (!j.ok) { msg.textContent = j.error; msg.className = "msg bad"; return; }
+    const have = new Set([...document.querySelectorAll("#rigs .f-host")].map(i => i.value.trim()));
+    const fresh = j.found.filter(h => !have.has(h));
+    if (!j.found.length) {
+      msg.textContent = (j.hint || "None found. Is the ASIAIR on, and joined to your home Wi-Fi (station mode)? You can also add it by hand.");
+      msg.className = "msg bad"; return;
+    }
+    if (!fresh.length) { msg.textContent = "Found " + j.found.join(", ") + ": already in your list."; msg.className = "msg good"; return; }
+    msg.textContent = "Found these. Click one to add it, then give it a name:"; msg.className = "msg good";
+    for (const h of fresh) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = h;
+      b.onclick = () => {
+        addRig({host: h, share: "EMMC Images", enabled: true}); markDirty(); b.remove();
+        const added = [...document.querySelectorAll("#rigs .rig")].pop();
+        added?.querySelector(".f-name").focus();
+        if (!out.children.length) msg.textContent = "";
+      };
+      out.appendChild(b);
+    }
+  } catch (e) { msg.textContent = e.message; msg.className = "msg bad"; }
 };
 $("btn-add-rig").onclick = () => { addRig({share: "EMMC Images", enabled: true}); markDirty(); };
 $("btn-run").onclick = async () => {

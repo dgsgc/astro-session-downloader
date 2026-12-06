@@ -31,15 +31,17 @@
 	</dict>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<key>NSLocationUsageDescription</key>
-	<string>Only if you click "Use this computer's location": your latitude and longitude tell the downloader when dawn comes. They stay in your settings file.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Astro Session Downloader copies your light frames from the ASIAIRs on your network. It only reads from them: nothing on them is changed or deleted.</string>
-	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Astro Session Downloader saves your frames to the download folder you chose, which is on this drive.</string>
-	<key>NSNetworkVolumesUsageDescription</key>
-	<string>Astro Session Downloader saves your frames to the download folder you chose, which is on this network drive.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Astro imaging tools</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Astro Session Downloader copies your light frames from the ASIAIRs on your network. It only reads from them: nothing on them is changed or deleted.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Only if you click "Use this computer's location": your latitude and longitude tell the downloader when dawn comes. They stay in your settings file.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Only if you click "Use this computer's location": your latitude and longitude tell the downloader when dawn comes. They stay in your settings file.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Astro Session Downloader saves your frames to the download folder you chose, which is on this network drive.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Astro Session Downloader saves your frames to the download folder you chose, which is on this drive.</string>
 </dict>
 </plist>

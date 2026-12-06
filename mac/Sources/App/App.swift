@@ -51,6 +51,9 @@ struct MenuContent: View {
     var body: some View {
         Text(model.statusLine)
         if let next = model.nextLine { Text(next) }
+        if let u = model.update {
+            Button("Version \(u.version) Is Out…") { NSWorkspace.shared.open(u.url) }
+        }
         Divider()
         Button(model.setUp ? "Open Settings and Status…" : "Set Up…") { model.openPage() }
             .keyboardShortcut("o")
@@ -107,6 +110,7 @@ final class Model: ObservableObject {
     @Published var lastWhen: Date?
     @Published var downloadRoot: String?
     @Published var schedule: String?
+    @Published var update: (version: String, url: URL)?
 
     private var timer: Timer?
 
@@ -196,6 +200,12 @@ final class Model: ObservableObject {
             if let s = cfg["schedule"] as? [String: Any] {
                 let on = s["enabled"] as? Bool ?? true
                 schedule = on ? "Every day at \(s["at"] as? String ?? "08:00")" : "No daily download (schedule off)"
+            }
+            if let u = j["update"] as? [String: Any], let v = u["version"] as? String,
+               let s = u["url"] as? String, let url = URL(string: s) {
+                update = (v, url)
+            } else {
+                update = nil
             }
             // The newest real download (a "Check" run copies nothing, so it isn't news here).
             let history = j["history"] as? [[String: Any]] ?? []

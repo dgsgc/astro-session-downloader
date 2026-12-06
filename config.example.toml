@@ -54,6 +54,7 @@ desktop = true            # alert on this computer
 ntfy_url = ""             # phone alerts with the free ntfy app, e.g. "https://ntfy.sh/a-long-random-topic"
 discord_webhook = ""      # a Discord channel's webhook URL
 only_problems = false     # true: phone and Discord only when something needs a look
+check_updates = true      # once a day, ask GitHub whether a newer version is out (sends nothing about you)
 
 [web]
 host = "127.0.0.1"        # "0.0.0.0": open the page from other computers on your network too

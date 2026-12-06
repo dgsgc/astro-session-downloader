@@ -27,8 +27,8 @@ from this folder: `docker build -t astro-session-downloader .`
    - **Download folder:** `/frames` (the share, as the container sees it). Put `/frames` under
      **External drive** too: it then refuses to download if the share isn't there, instead of
      filling the container.
-   - **Your ASIAIRs:** use their IP addresses. Names ending in `.local` don't work from inside a
-     container unless it uses the host's network (below).
+   - **Your ASIAIRs:** use their IP addresses. Names ending in `.local` and the **Find ASIAIRs**
+     button don't work from inside a container unless it uses the host's network (below).
    - **Alerts:** phone (ntfy) or Discord. "Alert on this computer" does nothing on a NAS.
 
 With plain Docker instead of compose:
@@ -52,5 +52,5 @@ docker run -d --name astro-session-downloader --restart unless-stopped \
 - **Host network:** to use `.local` names for the ASIAIRs, replace `ports:` with `network_mode: host`
   in compose.yaml (or `--network host` instead of `-p`). The page is then on port 8090 of the NAS
   directly.
-- **Updating:** pull the new image and recreate the container. Settings and history stay in the
+- **Updating:** the page says when a new version is out. Pull the new image and recreate the container. Settings and history stay in the
   settings folder.

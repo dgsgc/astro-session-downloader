@@ -15,7 +15,7 @@ import time
 from typing import Callable, Optional
 
 from . import config as config_mod
-from . import early, engine, notify
+from . import early, engine, notify, updates
 from .planwatch import PlanWatch
 
 log = logging.getLogger(__name__)
@@ -93,6 +93,7 @@ class Service:
         self.lock = threading.Lock()
         self.nightwatch = early.NightWatch()
         self.planwatch = PlanWatch()
+        self.updates = updates.Checker(lambda: bool(self.cfg and self.cfg.notify.check_updates))
         self.early_reason = ""
         self.clock = _dt.datetime.now       # injectable for the tests, with run_opts (the engine's sleep and now)
         self.run_opts: dict = {}
@@ -189,6 +190,7 @@ class Service:
         self.progress_text = text
 
     def scheduler_loop(self, stop: threading.Event):
+        threading.Thread(target=self.updates.loop, args=(stop,), name="updates", daemon=True).start()
         try:
             while not stop.is_set():
                 try:

@@ -6,15 +6,18 @@
 // living in the menu bar only. Links to other sites open in the default browser.
 
 import AppKit
+import CoreLocation
 import WebKit
 
 @MainActor
-final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate,
+                            WKScriptMessageHandler, CLLocationManagerDelegate {
     static let shared = SettingsWindow()
 
     private var window: NSWindow?
     private var web: WKWebView?
     private var port = 8090
+    private var locator: CLLocationManager?
 
     func show(port: Int) {
         if let window, let web {
@@ -28,6 +31,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
         self.port = port
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()          // nothing to keep: the page holds no data
+        // "Use this computer's location": WKWebView's own geolocation doesn't work in a Mac app, so
+        // the page asks the app (window.webkit.messageHandlers.locate) and the app asks Core Location.
+        config.userContentController.add(WeakHandler(self), name: "locate")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -145,6 +151,51 @@ final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
         }
     }
 
+    // MARK: location
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "locate" else { return }
+        let m = locator ?? CLLocationManager()
+        locator = m
+        m.delegate = self
+        m.desiredAccuracy = kCLLocationAccuracyKilometer
+        switch m.authorizationStatus {
+        case .notDetermined: m.requestWhenInUseAuthorization()     // asks; the answer comes below
+        case .denied, .restricted: located(nil, "Location is off for this app: System Settings → Privacy & Security → Location Services. Or type it in.")
+        default: m.requestLocation()
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        Task { @MainActor in
+            switch m.authorizationStatus {
+            case .notDetermined: break
+            case .denied, .restricted: self.located(nil, "Location wasn't allowed. Type it in (a map app shows it).")
+            default: m.requestLocation()
+            }
+        }
+    }
+
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let c = locations.last?.coordinate
+        Task { @MainActor in self.located(c, "Not available. Type it in (a map app shows it).") }
+    }
+
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
+        NSLog("location: %@ (authorization %d)", "\(error)", m.authorizationStatus.rawValue)
+        Task { @MainActor in self.located(nil, "Not available. Type it in (a map app shows it); two decimals is plenty.") }
+    }
+
+    private func located(_ c: CLLocationCoordinate2D?, _ failure: String) {
+        guard let web else { return }
+        if let c {
+            web.evaluateJavaScript("asdLocated(\(c.latitude), \(c.longitude))")
+        } else {
+            let text = (try? String(data: JSONEncoder().encode(failure), encoding: .utf8)) ?? "\"\""
+            web.evaluateJavaScript("asdLocateFailed(\(text))")
+        }
+    }
+
     // MARK: menus while the window is open
 
     private static func mainMenu() -> NSMenu {
@@ -187,4 +238,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
 
     @objc func about() { Model.shared.about() }
     @objc func reload() { web?.reload() }
+}
+
+/// WKUserContentController keeps its handlers alive; this stops it keeping the window object alive too.
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: (any WKScriptMessageHandler)?
+    init(_ target: any WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        target?.userContentController(c, didReceive: m)
+    }
 }

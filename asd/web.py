@@ -19,7 +19,7 @@ from typing import Optional
 
 from . import __version__
 from . import config as config_mod
-from . import engine, notify, sources
+from . import discover, engine, notify, sources
 from .service import Service, due
 
 log = logging.getLogger(__name__)
@@ -87,6 +87,7 @@ class App:
             "history": svc.history()[:30],
             "due_now": due(cfg, last, _dt.datetime.now()) if not cfg.problems() else False,
             "tonight": svc.tonight(),
+            "update": svc.updates.available if cfg.notify.check_updates else None,
         }
 
     def save(self, body: dict) -> dict:
@@ -228,6 +229,8 @@ def make_handler(app: App):
                 elif path == "/api/stop":
                     app.svc.stop_run()
                     self._json(200, {"ok": True})
+                elif path == "/api/find-asiairs":
+                    self._json(200, discover.find())
                 elif path == "/api/find-shares":
                     self._json(200, app.find_shares(body))
                 elif path == "/api/check-folder":
