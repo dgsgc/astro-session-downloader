@@ -2,9 +2,25 @@
 
 If your frames end up on a NAS anyway, run the downloader on the NAS itself. It copies the frames
 straight from the ASIAIRs into a share there: no other computer has to be on in the morning, and no
-extra box is needed. It works on any NAS or Linux machine that runs Docker containers: Synology
-(Container Manager), QNAP (Container Station), Unraid, TrueNAS SCALE, OpenMediaVault, or plain
-Docker.
+extra box is needed.
+
+## Will it run on my NAS?
+
+**If your NAS can run Docker containers, it can run this.** Look in its app centre for Container
+Manager, Container Station or Docker. The image is built for both Intel/AMD and 64-bit ARM
+processors, which covers almost every NAS sold in the last several years.
+
+| Works | Doesn't |
+|---|---|
+| Synology "+" models (DS224+, DS423+, DS923+ and so on), with Container Manager | Synology value and "j" models (DS223j, DS124 and similar): Synology doesn't offer Container Manager on most of them |
+| QNAP, Intel and ARM models, with Container Station | Older NAS boxes with 32-bit ARM processors |
+| Asustor (Docker app), TerraMaster (TOS 5 or later) | TrueNAS CORE (no Docker; TrueNAS SCALE works) |
+| Unraid, TrueNAS SCALE, OpenMediaVault | WD My Cloud Home and similar boxes without containers |
+| Any Linux PC, mini PC or 64-bit Raspberry Pi with Docker | |
+
+If yours isn't covered, run the downloader on a Mac, Windows PC or Raspberry Pi instead and choose a
+folder on the NAS share as the download folder. If the image doesn't suit your NAS's processor,
+Docker says so when it pulls it; nothing is half installed.
 
 **Not released yet.** The image will be published as `ghcr.io/dgsgc/astro-session-downloader`
 (for both Intel/AMD and ARM NAS boxes) along with the first release. Until then, build it yourself

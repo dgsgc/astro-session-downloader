@@ -23,7 +23,7 @@ Downloads are on the [releases page](https://github.com/dgsgc/astro-session-down
 |---|---|---|
 | Mac (macOS 13 or later) | `Astro-Session-Downloader-Apple-Silicon.zip` or `…-Intel.zip` | [mac/README.md](mac/README.md) |
 | Windows 10 or 11 (64-bit) | `Astro-Session-Downloader-Setup.exe` | [windows/README.md](windows/README.md) |
-| NAS (Synology, QNAP, Unraid, TrueNAS, any Docker) | `ghcr.io/dgsgc/astro-session-downloader` | [docker/README.md](docker/README.md) |
+| NAS that runs Docker (Synology "+" models, QNAP, Unraid, TrueNAS SCALE, and more) | `ghcr.io/dgsgc/astro-session-downloader` | [docker/README.md](docker/README.md) |
 | Linux, Raspberry Pi | the source code (zip) | below |
 
 The Mac and Windows apps have Python and everything else inside. They aren't signed by Apple or Microsoft yet, so the first time you open them your computer warns you: the guides say how to open them anyway.
