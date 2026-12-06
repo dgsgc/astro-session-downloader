@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Astro Session Downloader</title>
+<link rel="icon" href="/icon.svg">
+<style>
+:root {
+  /* colours from the tools' shared design (dgsgc.github.io design/suite.css) */
+  --bg: #0f1216; --row: #171b21; --line: #2a3038; --field: #12161b; --btn: #1d2229;
+  --text: #e6e9ee; --text2: #a9b2bf; --muted: #8a94a3;
+  --green: #4fb06d; --green-lt: #6fcf87; --amber: #e0a440; --amber-lt: #fac775; --red: #e5534b; --red-lt: #f7c1c1;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+body {
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; display: flex; flex-direction: column;
+}
+/* Three parts: the header with the tabs, the tab's content (which scrolls), and the footer bar
+   with Save, always in view. */
+.wrap { max-width: 760px; margin: 0 auto; }
+header { flex: none; padding: 0 16px; border-bottom: 1px solid var(--line); }
+#content { flex: 1; min-height: 0; overflow: auto; padding: 18px 16px 24px; }
+footer { flex: none; padding: 10px 16px; background: var(--row); border-top: 1px solid var(--line); }
+footer .wrap { display: flex; align-items: center; gap: 12px; }
+footer .about { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+footer a, .hint a { color: var(--text2); }
+.tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 6px; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  padding: 9px 12px 10px; color: var(--text2); white-space: nowrap; }
+.tabs button:hover { color: var(--text); }
+.tabs button.on { color: var(--text); border-bottom-color: var(--green); }
+h1 { font-size: 20px; margin: 14px 0 2px; display: flex; align-items: center; gap: 10px; }
+h1 img { width: 26px; height: 26px; }
+h2 { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); margin: 0 0 12px; }
+p { margin: 6px 0; }
+.lead { color: var(--text2); margin: 0 0 18px; }
+.hint { color: var(--muted); font-size: 13px; }
+section { background: var(--row); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+label { display: block; font-size: 13px; color: var(--text2); margin: 12px 0 4px; }
+label.inline { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 15px; margin: 10px 0; }
+input[type=text], input[type=password], input[type=number], input[type=time] {
+  width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--field); color: var(--text); font: inherit;
+}
+input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+button {
+  font: inherit; color: var(--text); background: var(--btn); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 14px; cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--green); border-color: var(--green); color: #08110b; font-weight: 600; }
+button.danger { color: var(--red-lt); }
+button:disabled { opacity: .5; cursor: default; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.status { display: flex; gap: 12px; align-items: flex-start; }
+.dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--muted); }
+.dot.ok, .dot.idle { background: var(--green); }
+.dot.partial { background: var(--amber); }
+.dot.failed { background: var(--red); }
+.dot.running { background: var(--green-lt); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.status .title { font-weight: 600; font-size: 17px; }
+.status ul { margin: 6px 0 0; padding-left: 18px; color: var(--text2); }
+.rig { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; }
+.rig-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rig-head strong { font-size: 16px; }
+.shares { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.shares button { padding: 4px 10px; font-size: 13px; }
+.msg { margin-top: 8px; font-size: 13px; }
+.msg.bad { color: var(--red-lt); }
+.msg.good { color: var(--green-lt); }
+.banner { border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; background: #2a2316; color: var(--amber-lt); }
+.banner.bad { background: #2c1717; color: var(--red-lt); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+pre { white-space: pre-wrap; word-break: break-word; background: var(--field); border-radius: 8px; padding: 10px; font-size: 12px; max-height: 360px; overflow: auto; }
+.plan td:nth-child(2), .plan td:nth-child(3) { text-align: right; }
+details summary { cursor: pointer; color: var(--text2); }
+#save-msg { margin-top: 0; }
+#btn-save { min-width: 160px; }
+footer.dirty { border-top-color: var(--amber); }
+footer.dirty #save-msg { color: var(--amber-lt); }
+footer.dirty #btn-save { box-shadow: 0 0 0 3px rgba(224,164,64,.45); }
+.hidden { display: none !important; }
+code { font-size: 13px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1><img src="/icon.svg" alt="">Astro Session Downloader</h1>
+<nav class="tabs" id="tabs">
+  <button type="button" data-for="status">Status</button>
+  <button type="button" data-for="frames">Frames</button>
+  <button type="button" data-for="rigs">ASIAIRs</button>
+  <button type="button" data-for="when">When</button>
+  <button type="button" data-for="alerts">Alerts</button>
+  <button type="button" data-for="history">History</button>
+</nav>
+</div></header>
+
+<div id="content"><main class="wrap">
+<div id="banners"></div>
+
+<div data-tab="status">
+<p class="lead">Copies last night's light frames (and flats, if you like) off your ASIAIRs every morning, or as soon as imaging is over, checks every copy, and tells you what arrived. It only reads from the ASIAIRs: nothing on them is ever deleted or changed.</p>
+
+<section id="status-section">
+  <h2>Status</h2>
+  <div class="status">
+    <div id="dot" class="dot"></div>
+    <div style="flex:1">
+      <div class="title" id="st-title">Loading…</div>
+      <div class="hint" id="st-when"></div>
+      <ul id="st-lines"></ul>
+    </div>
+  </div>
+  <div class="buttons">
+    <button class="primary" id="btn-run">Download now</button>
+    <button id="btn-check">Check (copy nothing)</button>
+    <button class="danger hidden" id="btn-stop">Stop</button>
+    <button id="btn-log">Show log</button>
+  </div>
+  <div id="check-out" class="hidden" style="margin-top:12px"></div>
+  <pre id="log" class="hidden"></pre>
+</section>
+</div>
+
+<form id="settings" autocomplete="off">
+<section data-tab="frames">
+  <h2>Where the frames go</h2>
+  <label for="download_root">Download folder</label>
+  <input type="text" id="download_root" placeholder="/Volumes/AstroSSD/Images">
+  <div class="hint" id="folder-info">The folder must already exist.</div>
+  <label for="volume_path">External drive (optional)</label>
+  <input type="text" id="volume_path" placeholder="/Volumes/AstroSSD">
+  <div class="hint">If the folder is on an external drive, put the drive here. The download then won't run while the drive is unplugged, so it never fills your computer's own disk instead.</div>
+  <label for="folder_layout">Folders inside it</label>
+  <input type="text" id="folder_layout">
+  <div class="hint">Use <code>{project}</code> (the mosaic, for a panel), <code>{target}</code>, <code>{filter}</code> (mono cameras), <code>{scope}</code>, <code>{rig}</code>, <code>{night}</code>, <code>{year}</code>, <code>{month}</code>. Example: <span id="layout-example"></span></div>
+  <label class="inline"><input type="checkbox" id="copy_flats"> Also copy flats and dark flats</label>
+  <div class="hint">They go into a <code>Flats</code> folder (or <code>Dark Flats</code>) inside each session the rig shot that night. Darks and bias frames are never copied.</div>
+  <div class="row">
+    <div><label for="min_free_gb">Keep this much space free (GB)</label><input type="number" id="min_free_gb" min="0" step="1"></div>
+  </div>
+</section>
+
+<section data-tab="rigs">
+  <h2>Your ASIAIRs</h2>
+  <p class="hint">Each ASIAIR must be on your home network (station mode), not only its own hotspot. Its address is in the ASIAIR app or your router's device list; give it a fixed address in your router if you can.</p>
+  <div id="rigs"></div>
+  <div class="buttons"><button type="button" id="btn-add-rig">Add an ASIAIR</button></div>
+</section>
+
+<section data-tab="when">
+  <h2>When</h2>
+  <label class="inline"><input type="checkbox" id="schedule_enabled"> Download automatically every morning</label>
+  <div class="row">
+    <div><label for="schedule_at">Time</label><input type="time" id="schedule_at"></div>
+    <div><label for="schedule_catchup">Catch up until</label><input type="time" id="schedule_catchup"></div>
+  </div>
+  <p class="hint">If this computer is off or asleep at that time, the download runs when it's back, until the catch-up time. It waits until every rig's frames have stopped changing for <input type="number" id="quiet_minutes" min="0" step="1" style="width:64px;padding:3px 6px"> minutes, so a frame still being saved is never copied.</p>
+  <label class="inline"><input type="checkbox" id="schedule_early"> Start as soon as imaging is over</label>
+  <div id="early-opts">
+    <label class="inline"><input type="checkbox" id="schedule_plan_signal"> Listen to each ASIAIR's guiding for the end of its plan</label>
+    <div class="row">
+      <div><label for="schedule_lat">Your latitude (for dawn)</label><input type="number" id="schedule_lat" step="any" min="-90" max="90" placeholder="51.48"></div>
+      <div><label for="schedule_lon">Longitude (east +)</label><input type="number" id="schedule_lon" step="any" min="-180" max="180" placeholder="-0.01"></div>
+    </div>
+    <div class="buttons"><button type="button" id="btn-locate">Use this computer's location</button> <span class="msg" id="locate-msg"></span></div>
+    <p class="hint">During the night it looks at each rig's frames every few minutes. Once every rig that imaged has stopped saving frames and its plan has ended (the ASIAIR stops its guide camera when a plan finishes), or dawn has come, the download starts. A rig that's switched off doesn't hold the others up. The morning download still runs at the set time for anything later, and only alerts you if it copied something.</p>
+    <div class="hint" id="tonight"></div>
+  </div>
+</section>
+
+<section data-tab="alerts">
+  <h2>Alerts</h2>
+  <label class="inline"><input type="checkbox" id="notify_desktop"> Alert on this computer</label>
+  <label for="ntfy_url">Phone alert with the free ntfy app (optional)</label>
+  <input type="text" id="ntfy_url" placeholder="https://ntfy.sh/your-long-random-topic">
+  <div class="hint">Install ntfy on your phone and subscribe to the same topic. Anyone who knows the topic can read it, so make it long and random. <button type="button" id="btn-ntfy-topic" style="padding:2px 8px;font-size:12px">Make one</button></div>
+  <label for="discord_webhook">Discord channel webhook (optional)</label>
+  <input type="text" id="discord_webhook" placeholder="https://discord.com/api/webhooks/…">
+  <label class="inline"><input type="checkbox" id="only_problems"> Phone and Discord only when something needs a look</label>
+  <div class="buttons"><button type="button" id="btn-test-notify">Send a test alert</button></div>
+  <div class="msg" id="notify-msg"></div>
+</section>
+
+<section data-tab="history">
+  <h2>History</h2>
+  <table id="history"><thead><tr><th>Finished</th><th>Result</th><th>Copied</th><th>Summary</th></tr></thead><tbody></tbody></table>
+  <p class="hint" id="history-empty">No downloads yet.</p>
+</section>
+
+</form>
+</main></div>
+
+<footer id="footer"><div class="wrap">
+  <div class="about">Version <span id="version"></span> · <a href="https://astroimagingtools.com/astro-session-downloader/" target="_blank" rel="noopener">Website and help</a> · <span title="Settings file"><code id="config-path"></code></span></div>
+  <span class="msg" id="save-msg"></span>
+  <button type="submit" form="settings" class="primary" id="btn-save">Save settings</button>
+</div></footer>
+
+<template id="rig-tpl">
+  <div class="rig">
+    <div class="rig-head"><strong class="rig-title">ASIAIR</strong>
+      <span><label class="inline" style="margin:0;font-size:13px"><input type="checkbox" class="f-enabled"> On</label></span></div>
+    <div class="row">
+      <div><label>Name</label><input type="text" class="f-name" placeholder="ASIAIR Plus"></div>
+      <div><label>Telescope (short, for folder names)</label><input type="text" class="f-scope" placeholder="redcat51"></div>
+      <div><label>Address</label><input type="text" class="f-host" placeholder="192.168.1.50 or asiair.local"></div>
+      <div><label>Share</label><input type="text" class="f-share" placeholder="EMMC Images"></div>
+    </div>
+    <div class="buttons" style="margin-top:8px"><button type="button" class="b-shares">Find shares</button></div>
+    <div class="shares"></div>
+    <div class="msg rig-msg"></div>
+    <details style="margin-top:10px"><summary>More</summary>
+      <div class="row">
+        <div><label>Username (leave empty for guest, the ASIAIR default)</label><input type="text" class="f-username"></div>
+        <div><label>Password</label><input type="password" class="f-password" autocomplete="new-password"></div>
+      </div>
+      <label>Or read from a folder instead (a share this computer already mounted)</label>
+      <input type="text" class="f-path">
+      <div class="buttons"><button type="button" class="danger b-remove">Remove this ASIAIR</button></div>
+    </details>
+  </div>
+</template>
+
+<script>
+"use strict";
+const TOKEN = "{{TOKEN}}";
+const $ = (id) => document.getElementById(id);
+let state = null, dirty = false, polling = null, shownConfig = "";
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json", "X-ASD-Token": TOKEN},
+    body: JSON.stringify(body)
+  };
+  const r = await fetch(path, opts);
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+
+// --- Status ---------------------------------------------------------------------------
+const NICE = {ok: "OK", idle: "Night off", partial: "Needs a look", failed: "Failed"};
+
+function renderStatus() {
+  const s = state, last = s.last;
+  const dot = $("dot");
+  dot.className = "dot " + (s.running ? "running" : (last?.result || ""));
+  $("btn-run").disabled = s.running || s.problems.length > 0;
+  $("btn-check").disabled = s.running || s.problems.length > 0;
+  $("btn-stop").classList.toggle("hidden", !s.running || s.check_running);
+  if (s.running) {
+    $("st-title").textContent = s.check_running ? "Checking…" : "Downloading…";
+    $("st-when").textContent = s.progress || "";
+    $("st-lines").innerHTML = "";
+  } else if (last) {
+    $("st-title").textContent = last.title;
+    $("st-when").textContent = `Last run ${last.finished}`;
+    $("st-lines").innerHTML = last.lines.map(l => `<li>${esc(l)}</li>`).join("");
+  } else {
+    $("st-title").textContent = s.problems.length ? "Not set up yet" : "Ready";
+    const c = s.config.schedule;
+    $("st-when").textContent = c.enabled ? `The first download will run at ${c.at}.` : "Automatic downloads are off.";
+    $("st-lines").innerHTML = "";
+  }
+  const b = [];
+  if (s.config_error) b.push(`<div class="banner bad">The settings file has a problem: ${esc(s.config_error)}</div>`);
+  if (s.problems.length) b.push(`<div class="banner">To finish setting up: ${s.problems.map(esc).join(" ")}</div>`);
+  $("banners").innerHTML = b.join("");
+
+  const tb = document.querySelector("#history tbody");
+  tb.innerHTML = s.history.map(h => `<tr><td>${esc(h.finished)}</td><td>${esc(NICE[h.result] || h.result)}</td>` +
+    `<td>${h.copied}</td><td>${esc(h.lines.join(" · "))}</td></tr>`).join("");
+  $("history-empty").classList.toggle("hidden", s.history.length > 0);
+  renderTonight(s);
+  $("config-path").textContent = s.config_path;
+  $("version").textContent = s.version;
+}
+
+function hhmm(t) { return t ? new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : ""; }
+
+function renderTonight(s) {
+  const t = s.tonight || {}, c = s.config.schedule, out = [];
+  if (!c.enabled || !c.early) { $("tonight").innerHTML = ""; return; }
+  if (t.reason) out.push(`<b>Tonight:</b> ${esc(t.reason)}`);
+  for (const [name, r] of Object.entries(t.rigs || {})) {
+    const bits = [r.online ? "on" : (r.note || "off")];
+    if (r.last_change) bits.push(`last new frame seen ${hhmm(r.last_change)}`);
+    if (r.plan) {
+      if (r.plan.plan_ended) bits.push(`plan ended ${hhmm(r.plan.plan_ended)}`);
+      else if (r.plan.connected) bits.push(r.plan.guiding_seen ? `guiding (${hhmm(r.plan.guiding_seen)})` : "listening to its guiding");
+    }
+    out.push(`${esc(name)}: ${esc(bits.join(", "))}`);
+  }
+  $("tonight").innerHTML = out.join("<br>");
+}
+
+function earlyOpts() { $("early-opts").classList.toggle("hidden", !$("schedule_early").checked); }
+
+// Example paths in the style of the computer the downloader runs on.
+const EXAMPLES = {
+  Windows: ["D:\\Astro\\Images", "D:\\"],
+  Linux: ["/media/you/AstroSSD/Images", "/media/you/AstroSSD"],
+  Darwin: ["/Volumes/AstroSSD/Images", "/Volumes/AstroSSD"],
+};
+function examplePaths(system, container) {
+  const [root, drive] = container ? ["/frames", "/frames"] : (EXAMPLES[system] || EXAMPLES.Darwin);
+  $("download_root").placeholder = root;
+  $("volume_path").placeholder = drive;
+}
+
+async function refresh() {
+  state = await api("/api/state");
+  examplePaths(state.system, state.container);
+  renderStatus();
+  const cj = JSON.stringify(state.config);
+  if (!dirty && cj !== shownConfig) { fillForm(state.config); shownConfig = cj; }
+  clearTimeout(polling);
+  polling = setTimeout(refresh, state.running ? 1500 : 15000);
+}
+
+// --- Settings form ----------------------------------------------------------------------
+function fillForm(c) {
+  $("download_root").value = c.download_root;
+  $("volume_path").value = c.volume_path;
+  $("folder_layout").value = c.folder_layout;
+  $("min_free_gb").value = c.min_free_gb;
+  $("schedule_enabled").checked = c.schedule.enabled;
+  $("schedule_at").value = c.schedule.at.padStart(5, "0");
+  $("schedule_catchup").value = c.schedule.catchup_until.padStart(5, "0");
+  $("quiet_minutes").value = c.wait.quiet_minutes;
+  $("copy_flats").checked = c.copy.flats;
+  $("schedule_early").checked = c.schedule.early;
+  $("schedule_plan_signal").checked = c.schedule.plan_signal;
+  $("schedule_lat").value = c.schedule.latitude ?? "";
+  $("schedule_lon").value = c.schedule.longitude ?? "";
+  earlyOpts();
+  $("notify_desktop").checked = c.notify.desktop;
+  $("ntfy_url").value = c.notify.ntfy_url;
+  $("discord_webhook").value = c.notify.discord_webhook;
+  $("only_problems").checked = c.notify.only_problems;
+  $("rigs").innerHTML = "";
+  (c.rig.length ? c.rig : []).forEach(addRig);
+  if (!c.rig.length) addRig({name: "ASIAIR", scope: "", host: "", share: "EMMC Images", enabled: true});
+  layoutExample();
+  checkFolder();
+  setDirty(false);
+}
+
+function addRig(r) {
+  const el = $("rig-tpl").content.firstElementChild.cloneNode(true);
+  const f = (cls) => el.querySelector(".f-" + cls);
+  for (const k of ["name", "scope", "host", "share", "username", "password", "path"]) f(k).value = r[k] || "";
+  f("enabled").checked = r.enabled !== false;
+  const title = () => el.querySelector(".rig-title").textContent = f("name").value || "ASIAIR";
+  f("name").addEventListener("input", title); title();
+  el.querySelector(".b-remove").onclick = () => { el.remove(); markDirty(); };
+  el.querySelector(".b-shares").onclick = () => findShares(el);
+  $("rigs").appendChild(el);
+}
+
+function readForm() {
+  const c = structuredClone(state.config);
+  c.download_root = $("download_root").value.trim();
+  c.volume_path = $("volume_path").value.trim();
+  c.folder_layout = $("folder_layout").value.trim() || "{target}_{scope}/{night}";
+  c.min_free_gb = Number($("min_free_gb").value || 0);
+  c.schedule.enabled = $("schedule_enabled").checked;
+  c.schedule.at = $("schedule_at").value || "08:00";
+  c.schedule.catchup_until = $("schedule_catchup").value || "18:00";
+  c.wait.quiet_minutes = Number($("quiet_minutes").value || 0);
+  c.copy.flats = $("copy_flats").checked;
+  c.schedule.early = $("schedule_early").checked;
+  c.schedule.plan_signal = $("schedule_plan_signal").checked;
+  const num = (id) => { const v = $(id).value.trim(); return v === "" ? null : Number(v); };
+  c.schedule.latitude = num("schedule_lat");
+  c.schedule.longitude = num("schedule_lon");
+  c.notify.desktop = $("notify_desktop").checked;
+  c.notify.ntfy_url = $("ntfy_url").value.trim();
+  c.notify.discord_webhook = $("discord_webhook").value.trim();
+  c.notify.only_problems = $("only_problems").checked;
+  c.rig = [...document.querySelectorAll("#rigs .rig")].map(el => {
+    const v = (k) => el.querySelector(".f-" + k).value.trim();
+    return {name: v("name") || "ASIAIR", scope: v("scope"), host: v("host"), share: v("share"),
+            username: v("username"), password: el.querySelector(".f-password").value, path: v("path"),
+            enabled: el.querySelector(".f-enabled").checked};
+  });
+  return c;
+}
+
+function setDirty(on) {
+  dirty = on; $("footer").classList.toggle("dirty", on);
+  // In the Windows app's own window: tell it, so closing asks first.
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.set_dirty) window.pywebview.api.set_dirty(on);
+}
+function markDirty() { setDirty(true); $("save-msg").textContent = "Unsaved changes"; $("save-msg").className = "msg"; }
+
+function layoutExample() {
+  const r = document.querySelector("#rigs .rig");
+  const scope = r?.querySelector(".f-scope").value || "redcat51";
+  const rig = r?.querySelector(".f-name").value || "ASIAIR";
+  const layout = $("folder_layout").value || "{target}_{scope}/{night}";
+  const panel = layout.includes("{project}");   // show a mosaic panel when the layout groups them
+  const out = layout
+    .replaceAll("{project}", "NGC 7000").replaceAll("{target}", panel ? "NGC 7000_1-2" : "M 31")
+    .replaceAll("{filter}", "OIII").replaceAll("{scope}", scope).replaceAll("{rig}", rig)
+    .replaceAll("{night}", "2026-11-12").replaceAll("{year}", "2026").replaceAll("{month}", "11");
+  const parts = [];   // like the app: empty levels and a level repeating the one above are dropped
+  for (const p of out.split("/")) if (p && p !== parts[parts.length - 1]) parts.push(p);
+  $("layout-example").textContent = parts.join("/") + "/";
+}
+
+let folderTimer = null;
+function checkFolder() {
+  clearTimeout(folderTimer);
+  folderTimer = setTimeout(async () => {
+    const path = $("download_root").value.trim();
+    const info = $("folder-info");
+    if (!path) { info.textContent = "The folder must already exist."; info.className = "hint"; return; }
+    try {
+      const j = await api("/api/check-folder", {path, volume: $("volume_path").value.trim()});
+      if (!j.exists) { info.textContent = "That folder doesn't exist yet. Create it first."; info.className = "msg bad"; return; }
+      let t = `Found, ${j.free} free.`;
+      if (j.volume_connected === false) t += " The external drive above isn't connected.";
+      if (j.suggest_volume && !$("volume_path").value) t += ` It's on the drive ${j.suggest_volume}: put that under External drive.`;
+      info.textContent = t; info.className = j.volume_connected === false ? "msg bad" : "msg good";
+    } catch (e) { info.textContent = e.message; info.className = "msg bad"; }
+  }, 400);
+}
+
+async function findShares(el) {
+  const msg = el.querySelector(".rig-msg"), box = el.querySelector(".shares");
+  const host = el.querySelector(".f-host").value.trim();
+  msg.textContent = "Looking…"; msg.className = "msg rig-msg"; box.innerHTML = "";
+  try {
+    const j = await api("/api/find-shares", {host, username: el.querySelector(".f-username").value.trim(),
+                                              password: el.querySelector(".f-password").value});
+    if (!j.ok) { msg.textContent = j.error; msg.className = "msg rig-msg bad"; return; }
+    if (!j.shares.length) { msg.textContent = "It answered but offered no shares."; msg.className = "msg rig-msg bad"; return; }
+    msg.textContent = "Pick the one holding your images (usually EMMC Images):";
+    for (const name of j.shares) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = name;
+      b.onclick = () => { el.querySelector(".f-share").value = name; markDirty(); box.innerHTML = ""; msg.textContent = ""; };
+      box.appendChild(b);
+    }
+  } catch (e) { msg.textContent = e.message; msg.className = "msg rig-msg bad"; }
+}
+
+// --- Actions ----------------------------------------------------------------------------
+$("settings").addEventListener("input", (e) => {
+  markDirty();
+  if (["download_root", "volume_path"].includes(e.target.id)) checkFolder();
+  layoutExample();
+});
+$("settings").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = $("save-msg");
+  try {
+    const j = await api("/api/settings", {config: readForm()});
+    setDirty(false);
+    m.textContent = j.problems.length ? "Saved. Still to do: " + j.problems.join(" ") : "Saved.";
+    m.className = "msg " + (j.problems.length ? "" : "good");
+    await refresh();
+  } catch (err) { m.textContent = err.message; m.className = "msg bad"; }
+});
+$("schedule_early").addEventListener("change", earlyOpts);
+$("btn-locate").onclick = () => {
+  const msg = $("locate-msg");
+  if (!navigator.geolocation) { msg.textContent = "This browser can't tell. Type it in (a map app shows it)."; msg.className = "msg bad"; return; }
+  msg.textContent = "Asking…"; msg.className = "msg";
+  navigator.geolocation.getCurrentPosition((p) => {
+    $("schedule_lat").value = p.coords.latitude.toFixed(2);
+    $("schedule_lon").value = p.coords.longitude.toFixed(2);
+    msg.textContent = "Filled in: remember to save."; msg.className = "msg good"; markDirty();
+  }, () => { msg.textContent = "Not available. Type it in (a map app shows it); two decimals is plenty."; msg.className = "msg bad"; },
+  {timeout: 15000});
+};
+$("btn-add-rig").onclick = () => { addRig({share: "EMMC Images", enabled: true}); markDirty(); };
+$("btn-run").onclick = async () => {
+  if (dirty) { alert("Save your settings first."); return; }
+  $("check-out").classList.add("hidden");
+  try { await api("/api/run", {}); } catch (e) { alert(e.message); }
+  refresh();
+};
+$("btn-stop").onclick = async () => { await api("/api/stop", {}); refresh(); };
+$("btn-check").onclick = async () => {
+  if (dirty) { alert("Save your settings first."); return; }
+  const out = $("check-out");
+  out.classList.remove("hidden"); out.innerHTML = '<p class="hint">Connecting to your ASIAIRs…</p>';
+  setTimeout(refresh, 300);
+  try {
+    const j = await api("/api/check", {});
+    const r = j.result;
+    if (!r) { out.innerHTML = '<p class="msg bad">The check didn\'t finish: see the log.</p>'; return; }
+    let h = r.lines.map(l => `<p>${esc(l)}</p>`).join("");
+    if (r.plan.length) {
+      h += '<table class="plan"><thead><tr><th>Folder</th><th>New</th><th>Already there</th><th>ASIAIR</th></tr></thead><tbody>' +
+        r.plan.map(p => `<tr><td>${esc(p.folder)}/</td><td>${p.new}</td><td>${p.already}</td><td>${esc(p.rig)}</td></tr>`).join("") +
+        "</tbody></table>";
+    }
+    out.innerHTML = h;
+  } catch (e) { out.innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; }
+  refresh();
+};
+$("btn-log").onclick = async () => {
+  const pre = $("log");
+  if (!pre.classList.contains("hidden")) { pre.classList.add("hidden"); return; }
+  const j = await api("/api/log");
+  pre.textContent = j.text || "No log yet.";
+  pre.classList.remove("hidden");
+  pre.scrollTop = pre.scrollHeight;
+};
+$("btn-ntfy-topic").onclick = () => {
+  const a = new Uint8Array(12); crypto.getRandomValues(a);
+  $("ntfy_url").value = "https://ntfy.sh/frames-" + [...a].map(x => x.toString(36).padStart(2, "0")).join("").slice(0, 20);
+  markDirty();
+};
+$("btn-test-notify").onclick = async () => {
+  const m = $("notify-msg");
+  try {
+    await api("/api/test-notify", {notify: readForm().notify});
+    m.textContent = "Sent. If nothing arrived, check the address, and on a Mac allow notifications for Script Editor."; m.className = "msg good";
+  } catch (e) { m.textContent = e.message; m.className = "msg bad"; }
+};
+// Tabs: the one shown is kept in the address (#frames), so a reload stays on it.
+const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.for);
+function showTab(name) {
+  if (!TABS.includes(name)) name = "status";
+  document.querySelectorAll("[data-tab]").forEach(el => el.classList.toggle("hidden", el.dataset.tab !== name));
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.for === name));
+  $("content").scrollTop = 0;
+  history.replaceState(null, "", "#" + name);
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.for));
+showTab(location.hash.slice(1));
+
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+refresh().catch(e => { $("st-title").textContent = "Can't reach the downloader: " + e.message; });
+</script>
+</body>
+</html>

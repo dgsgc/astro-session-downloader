@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+config.toml
+.venv/
+*.local.toml
+asd.log*
+logs/
+last-run.json
+history.json
+.page-token
+mac/build/
+windows/build/
+.DS_Store

@@ -1,0 +1,109 @@
+# Builds everything for a release. Push a tag like v1.0.0 (matching asd/__init__.py, mac/VERSION
+# and windows/VERSION): it builds the Mac zips, the Windows installer and the Docker image
+# (Intel/AMD and ARM, pushed to ghcr.io), then makes a draft release with the files and their
+# SHA-256 checksums. Check the draft, then publish it on GitHub.
+#
+# "Run workflow" on the Actions page builds the same files without releasing or pushing anything
+# (they're kept as the run's artifacts for a few days).
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+  packages: write
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/astro-session-downloader
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v=$(python3 -c "import re; print(re.search(r'__version__ = \"(.+)\"', open('asd/__init__.py').read())[1])")
+          for f in mac/VERSION windows/VERSION; do
+            [ "$(tr -d '[:space:]' < $f)" = "$v" ] || { echo "::error::$f doesn't say $v"; exit 1; }
+          done
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} doesn't match version $v"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  mac:
+    needs: version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                    # the build number is the commit count
+      - name: Rosetta (for the Intel build's packages)
+        run: softwareupdate --install-rosetta --agree-to-license || true
+      - run: mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: mac/build/*.zip
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: powershell -ExecutionPolicy Bypass -File windows\build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/build/*.exe
+
+  docker:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - if: github.ref_type == 'tag'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.ref_type == 'tag' }}
+          tags: |
+            ${{ env.IMAGE }}:${{ needs.version.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Copies your ASIAIRs' light frames to your NAS, checked, every night
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [version, mac, windows, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --draft --generate-notes \
+            --title "Astro Session Downloader ${{ needs.version.outputs.version }}" --repo "$GITHUB_REPOSITORY"

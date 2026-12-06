@@ -1,0 +1,451 @@
+"""One download run: connect, wait for the last frame, plan, copy and check, report.
+
+The same steps as the Mac script version that has run unattended since November 2026,
+with the same results:
+  ok       everything copied and checked (or nothing new)
+  partial  something needs a look: a frame that wouldn't copy, a name clash, a rig skipped
+  failed   couldn't start: no download folder, drive missing, not writable, too full
+  idle     no rig answered: a night off
+"""
+
+import dataclasses
+import datetime as _dt
+import hashlib
+import json
+import logging
+import os
+import shutil
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional
+
+from . import copier
+from .config import Config, Rig
+from .frames import dest_rel, filter_for, flats_folders, frame_kind, night_date, target_for
+from .sources import NotConfigured, Offline, OpenFailed, open_source
+
+log = logging.getLogger(__name__)
+log.setLevel(logging.INFO)          # each run's own log file records every frame
+
+
+@dataclass
+class RigResult:
+    name: str
+    state: str = "waiting"          # off, skipped, ready
+    note: str = ""
+    frames: int = 0                 # light frames on the ASIAIR
+    flats: int = 0                  # flats and dark flats on the ASIAIR
+    copied: int = 0
+    targets: Dict[str, int] = field(default_factory=dict)
+    free_bytes: Optional[int] = None
+
+
+@dataclass
+class PlanFolder:
+    rig: str
+    folder: str
+    new: int = 0
+    already: int = 0
+
+
+@dataclass
+class Result:
+    result: str = ""
+    title: str = ""
+    lines: List[str] = field(default_factory=list)
+    started: str = ""
+    finished: str = ""
+    finished_epoch: float = 0
+    copied: int = 0
+    already: int = 0
+    conflicts: int = 0
+    failed: int = 0
+    bytes_copied: int = 0
+    need_bytes: int = 0
+    free_bytes: Optional[int] = None
+    rigs: List[RigResult] = field(default_factory=list)
+    plan: List[PlanFolder] = field(default_factory=list)
+    check: bool = False
+    log: str = ""
+
+    def to_dict(self) -> dict:
+        return dataclasses.asdict(self)
+
+
+class Busy(Exception):
+    pass
+
+
+_run_lock = threading.Lock()
+
+
+class Run:
+    """sleep and now are injectable for the tests."""
+
+    def __init__(self, cfg: Config, state_dir: str, check: bool = False,
+                 notify: Optional[Callable[[Result], None]] = None,
+                 progress: Optional[Callable[[str], None]] = None,
+                 sleep=time.sleep, now=time.time, quiet_s: Optional[float] = None):
+        self.cfg, self.state_dir, self.check = cfg, state_dir, check
+        self.quiet_s = quiet_s       # an early start has already watched the frames go quiet
+        self.notify, self.progress = notify, progress or (lambda s: None)
+        self.sleep, self.now = sleep, now
+        self.res = Result(check=check)
+        self._log_handler = None
+        self.cancelled = False
+
+    # --- logging -----------------------------------------------------------------------
+
+    def _say(self, level, msg):
+        log.log(level, msg)
+        if level >= logging.INFO:
+            self.progress(msg)
+
+    def info(self, msg): self._say(logging.INFO, msg)
+    def warn(self, msg): self._say(logging.WARNING, msg)
+    def error(self, msg): self._say(logging.ERROR, msg)
+
+    def _start_log(self):
+        logs = os.path.join(self.state_dir, "logs")
+        os.makedirs(logs, exist_ok=True)
+        stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        path = os.path.join(logs, f"download-{stamp}.log")
+        h = logging.FileHandler(path, encoding="utf-8")
+        h.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"))
+        log.addHandler(h)
+        self._log_handler = h
+        self.res.log = path
+        cutoff = self.now() - 90 * 86400
+        for fn in os.listdir(logs):
+            p = os.path.join(logs, fn)
+            try:
+                if fn.endswith(".log") and os.path.getmtime(p) < cutoff:
+                    os.remove(p)
+            except OSError:
+                pass
+
+    def _stop_log(self):
+        if self._log_handler:
+            log.removeHandler(self._log_handler)
+            self._log_handler.close()
+            self._log_handler = None
+
+    # --- the run -----------------------------------------------------------------------
+
+    def run(self) -> Result:
+        if not _run_lock.acquire(blocking=False):
+            raise Busy("a download is already running")
+        sources = []
+        try:
+            os.makedirs(self.state_dir, exist_ok=True)
+            if not self.check:
+                self._start_log()
+            self.res.started = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            self.info(("Check" if self.check else "Download") + " starting")
+            self._steps(sources)
+        except _Stop:
+            pass
+        finally:
+            for s in sources:
+                s.close()
+            self.res.finished = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            self.res.finished_epoch = self.now()
+            if not self.check:
+                self.info(f"Result: {self.res.result}")
+                save_status(self.state_dir, self.res)
+            self._stop_log()
+            _run_lock.release()
+        if self.notify and not self.check:
+            try:
+                self.notify(self.res)
+            except Exception:
+                log.exception("notification failed")
+        return self.res
+
+    def _finish(self, result: str, title: str, lines: List[str]):
+        self.res.result, self.res.title, self.res.lines = result, title, lines
+        for l in lines:
+            self.info(f"Summary: {l}")
+        raise _Stop()
+
+    def _fail(self, msg: str):
+        self.error(msg)
+        self._finish("failed", "Frame download failed", [msg])
+
+    def _steps(self, sources):
+        cfg, res = self.cfg, self.res
+        rigs = [r for r in cfg.rigs if r.enabled]
+        if not rigs:
+            self._fail("No ASIAIRs set up yet.")
+
+        # 1. Connect
+        src: Dict[str, object] = {}
+        for rig in rigs:
+            rr = RigResult(rig.name)
+            res.rigs.append(rr)
+            try:
+                s = open_source(rig)
+                sources.append(s)
+                src[rig.name] = s
+                self.info(f"{rig.name}: reading from {s.label}")
+            except NotConfigured:
+                rr.state, rr.note = "skipped", "not set up"
+            except Offline:
+                rr.state = "off"
+                self.info(f"{rig.name}: not reachable, treating it as switched off")
+            except OpenFailed as e:
+                rr.state, rr.note = "skipped", f"couldn't open its share: {e}"
+            if rr.state == "skipped":
+                self.warn(f"{rig.name}: skipped ({rr.note})")
+
+        if all(r.state == "off" for r in res.rigs):
+            msg = "No ASIAIRs reachable (switched off?). Nothing to download."
+            self._finish("idle", "Frame download: nothing to download", [msg])
+
+        # 2. Download drive
+        root = cfg.download_root
+        if not root:
+            self._fail("No download folder chosen.")
+        if cfg.volume_path:
+            if not os.path.ismount(cfg.volume_path):
+                self._fail(f"Drive {cfg.volume_path} is not connected.")
+            rp, vp = os.path.realpath(root), os.path.realpath(cfg.volume_path)
+            if not (rp == vp or rp.startswith(vp.rstrip(os.sep) + os.sep)):
+                self._fail(f"The download folder is not on {cfg.volume_path}.")
+        if not os.path.isdir(root):
+            self._fail(f"Download folder not found: {root}")
+        if not self.check:
+            probe = os.path.join(root, f".asd-write-test.{os.getpid()}")
+            try:
+                with open(probe, "w"):
+                    pass
+                os.remove(probe)
+                copier._tidy_appledouble(probe)
+            except PermissionError as e:
+                if sys.platform == "darwin" and e.errno == 1:
+                    self._fail(f"macOS blocked access to {root}. Give Astro Session Downloader access to "
+                               "removable volumes, or Full Disk Access (see the guide).")
+                self._fail(f"Download folder is not writable: {root} ({e.strerror})")
+            except OSError as e:
+                self._fail(f"Download folder is not writable: {root} ({e.strerror})")
+        self.info(f"Download folder OK: {root}")
+
+        # 3. Wait for each rig's frames to stop changing
+        by_name = {r.name: r for r in res.rigs}
+        listing: Dict[str, list] = {}
+        sig: Dict[str, str] = {}
+        since: Dict[str, float] = {}
+        quiet = 0 if self.check else (self.quiet_s if self.quiet_s is not None else cfg.wait.quiet_minutes * 60)
+        start = self.now()
+        waiting = [r for r in rigs if by_name[r.name].state == "waiting"]
+        while waiting:
+            still = []
+            for rig in waiting:
+                rr = by_name[rig.name]
+                try:
+                    entries = sorted(src[rig.name].walk())
+                except Exception as e:
+                    rr.state, rr.note = "skipped", f"couldn't list its frames: {str(e)[:120]}"
+                    self.warn(f"{rig.name}: skipped ({rr.note})")
+                    continue
+                s = hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+                if s != sig.get(rig.name):
+                    sig[rig.name], since[rig.name], listing[rig.name] = s, self.now(), entries
+                if not entries or self.now() - since[rig.name] >= quiet:
+                    rr.state = "ready"
+                    rr.frames = sum(1 for e in entries if frame_kind(e[0]) == "light")
+                    rr.flats = len(entries) - rr.frames
+                    self.info(f"{rig.name}: ready, {rr.frames} light frames"
+                              + (f" and {rr.flats} flats" if rr.flats else "") + " on the ASIAIR")
+                elif self.now() - start >= cfg.wait.timeout_minutes * 60:
+                    rr.state = "skipped"
+                    rr.note = f"frames still changing after {cfg.wait.timeout_minutes:g} min"
+                    self.warn(f"{rig.name}: skipped ({rr.note})")
+                else:
+                    still.append(rig)
+            waiting = still
+            if waiting:
+                self.progress(f"Waiting for {', '.join(r.name for r in waiting)} to finish saving frames")
+                self.sleep(cfg.wait.poll_seconds)
+
+        # 4. Plan and check space
+        jobs = []
+        plan: Dict[tuple, PlanFolder] = {}
+        for rig in rigs:
+            if by_name[rig.name].state != "ready":
+                continue
+            # Lights first; flats go into the sessions of the targets this rig shot that night
+            # (every light still on the ASIAIR counts, copied today or before).
+            lights, flats, nights = [], [], {}
+            for rel, size, mtime in listing[rig.name]:
+                name = rel.rsplit("/", 1)[-1]
+                night = night_date(name, mtime)
+                if frame_kind(rel) == "light":
+                    target = target_for(rel)
+                    nights.setdefault(night, set()).add(target)
+                    folder = dest_rel(cfg.folder_layout, target, rig.scope_or_name, night, rig.name,
+                                      filter_for(name))
+                    lights.append((rel, size, target, folder))
+            if cfg.copy.flats:
+                for rel, size, mtime in listing[rig.name]:
+                    kind = frame_kind(rel)
+                    if kind == "light":
+                        continue
+                    name = rel.rsplit("/", 1)[-1]
+                    night = night_date(name, mtime)
+                    for folder in flats_folders(cfg.folder_layout, kind, nights.get(night, ()),
+                                                rig.scope_or_name, night, rig.name, filter_for(name)):
+                        flats.append((rel, size, "flats", folder))
+            for rel, size, target, folder in lights + flats:
+                destdir = os.path.join(root, *folder.split("/"))
+                pf = plan.setdefault((rig.name, folder), PlanFolder(rig.name, folder))
+                if os.path.lexists(os.path.join(destdir, rel.rsplit("/", 1)[-1])):
+                    pf.already += 1
+                else:
+                    pf.new += 1
+                    res.need_bytes += size
+                jobs.append((rig, rel, size, target, destdir))
+        res.plan = sorted(plan.values(), key=lambda p: (p.rig, p.folder))
+        try:
+            res.free_bytes = shutil.disk_usage(root).free
+        except OSError:
+            res.free_bytes = None
+        min_free = int(cfg.min_free_gb * 1024 ** 3)
+        short = res.free_bytes is not None and res.free_bytes - res.need_bytes < min_free
+
+        if self.check:
+            lines = []
+            for rr in res.rigs:
+                if rr.state == "off":
+                    lines.append(f"{rr.name}: switched off or not reachable")
+                elif rr.state == "skipped":
+                    lines.append(f"{rr.name}: skipped ({rr.note})")
+                else:
+                    lines.append(f"{rr.name}: {rr.frames} light frames on the ASIAIR"
+                                 + (f", {rr.flats} flats" + ("" if cfg.copy.flats else " (not copied: flats are off)")
+                                    if rr.flats else ""))
+            new = sum(p.new for p in res.plan)
+            lines.append(f"{new} new frames, {human(res.need_bytes)}; the drive has {human(res.free_bytes)} free.")
+            if short:
+                lines.append(f"Not enough space: {cfg.min_free_gb:g} GB must stay free.")
+            self._finish("check", "Check", lines)
+
+        self.info(f"Need {human(res.need_bytes)}, download drive has {human(res.free_bytes)} free")
+        if short:
+            self._fail(f"Not enough space on the download drive: need {human(res.need_bytes)}, "
+                       f"{human(res.free_bytes)} free, {cfg.min_free_gb:g} GB must stay free.")
+
+        # 5. Copy and check
+        total = sum(1 for j in jobs if not os.path.lexists(os.path.join(j[4], j[1].rsplit('/', 1)[-1])))
+        done = 0
+        for rig, rel, size, target, destdir in jobs:
+            if self.cancelled:
+                self.warn("Stopped before finishing")
+                break
+            rr = by_name[rig.name]
+            attempt = 0
+            while True:
+                rc = copier.copy_verify(src[rig.name], rel, size, destdir)
+                if rc in (copier.FAILED, copier.MISMATCH) and attempt < self.cfg.copy.retries:
+                    attempt += 1
+                    self.warn(f"Copy attempt failed (code {rc}): {rig.name}: {rel}. Retrying in "
+                              f"{self.cfg.copy.retry_seconds:g} s ({attempt} of {self.cfg.copy.retries})")
+                    self.sleep(self.cfg.copy.retry_seconds)
+                    continue
+                break
+            if attempt and rc == copier.COPIED:
+                self.info(f"Retry worked: {rig.name}: {rel}")
+            shown = os.path.relpath(destdir, root).replace(os.sep, "/")
+            if rc == copier.COPIED:
+                res.copied += 1
+                res.bytes_copied += size
+                rr.copied += 1
+                rr.targets[target] = rr.targets.get(target, 0) + 1
+                done += 1
+                self.info(f"Copied: {rig.name}: {rel} -> {shown}/")
+                self.progress(f"Copied {done} of {total}")
+            elif rc == copier.ALREADY:
+                res.already += 1
+            elif rc == copier.CONFLICT:
+                res.conflicts += 1
+                self.error(f"Conflict: {shown}/{rel.rsplit('/', 1)[-1]} already exists with a different size. "
+                           "Left both untouched.")
+            elif rc == copier.MISMATCH:
+                res.failed += 1
+                self.error(f"Checksum mismatch: {rig.name}: {rel} (not saved, will retry next run)")
+            else:
+                res.failed += 1
+                self.error(f"Copy failed: {rig.name}: {rel} (will retry next run)")
+        self.info(f"Copied {res.copied}, already there {res.already}, conflicts {res.conflicts}, failed {res.failed}")
+
+        # 6. Summary
+        lines, free_parts, problem = [], [], self.cancelled
+        for rig in rigs:
+            rr = by_name[rig.name]
+            if rr.state == "off":
+                lines.append(f"{rr.name}: off")
+                continue
+            if rr.state != "ready":
+                lines.append(f"{rr.name}: skipped ({rr.note})")
+                problem = True
+                continue
+            if rr.copied == 0:
+                lines.append(f"{rr.name}: no new frames")
+            else:
+                parts = ", ".join(f"{t} {n}" for t, n in sorted(rr.targets.items()))
+                lines.append(f"{rr.name}: {rr.copied} new ({parts})")
+            rr.free_bytes = src[rig.name].free_bytes()
+            if rr.free_bytes is not None:
+                free_parts.append(f"{rr.name} {human(rr.free_bytes)}")
+        if res.conflicts + res.failed:
+            problem = True
+            lines.append(f"{res.failed} failed, {res.conflicts} conflicts: see the log")
+        else:
+            lines.append("All files checked.")
+        if free_parts:
+            lines.append("ASIAIR free space: " + ", ".join(free_parts))
+        if problem:
+            self._finish("partial", "Frame download needs a look", lines)
+        self._finish("ok", "Frames downloaded" if res.copied else "Frame download: no new frames", lines)
+
+
+class _Stop(Exception):
+    pass
+
+
+def human(n: Optional[int]) -> str:
+    if n is None:
+        return "unknown"
+    if n >= 1024 ** 3:
+        return f"{n / 1024 ** 3:.1f} GB"
+    return f"{n // 1024 ** 2} MB"
+
+
+# --- Status and history ------------------------------------------------------------------
+
+def save_status(state_dir: str, res: Result):
+    d = res.to_dict()
+    _write_json(os.path.join(state_dir, "last-run.json"), d)
+    hist_path = os.path.join(state_dir, "history.json")
+    hist = load_json(hist_path, [])
+    brief = {k: d[k] for k in ("result", "title", "lines", "finished", "finished_epoch", "copied",
+                               "already", "conflicts", "failed", "bytes_copied", "log")}
+    hist = ([brief] + hist)[:60]
+    _write_json(hist_path, hist)
+
+
+def load_json(path: str, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path: str, obj):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=1)
+    os.replace(tmp, path)

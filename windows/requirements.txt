@@ -1,0 +1,4 @@
+# The Windows app's tray icon and settings window, on top of the downloader's own requirements.txt.
+pystray>=0.19.5,<0.20
+Pillow>=10,<13
+pywebview>=5.3,<7

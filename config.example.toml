@@ -1,0 +1,78 @@
+# Astro Session Downloader settings: every option, with examples.
+#
+# The easy way: start the app and use the settings page at http://localhost:8090, which
+# writes this file for you. It lives in your user folder:
+#   Mac      ~/Library/Application Support/Astro Session Downloader/config.toml
+#   Windows  %APPDATA%\Astro Session Downloader\config.toml
+#   Linux    ~/.config/astro-session-downloader/config.toml
+
+# Where frames go. The folder must already exist.
+download_root = "/Volumes/AstroSSD/Images"
+
+# If download_root is on an external drive, the drive itself. The download then refuses to run
+# while the drive is unplugged, so it never fills your computer's own disk instead.
+volume_path = "/Volumes/AstroSSD"
+
+# Folders inside download_root. {target} {project} {filter} {scope} {rig} {night} {year} {month}
+#   "{target}_{scope}/{night}"            M 31_redcat51/2026-11-12/   (default)
+#   "{target}/{night}"                    M 31/2026-11-12/
+#   "{year}/{night}/{target}"             2026/2026-11-12/M 31/
+#   "Home/{project}/{target}/{night}/{filter}"
+#                                         Home/NGC 7000/NGC 7000_1-2/2026-11-12/OIII/  (a mosaic panel)
+#                                         Home/M 33/2026-11-12/                        (one target)
+# {night} is the date the session started: a frame taken at 02:00 belongs to the evening before.
+# {project} is the mosaic a panel belongs to (the ASIAIR names panels "NGC 7000_1-2"), else the target.
+# {filter} comes from the file name (mono cameras with a filter wheel; H, O and S become Ha, OIII
+# and SII). Colour cameras have none, and a folder level left empty is dropped.
+# A level that repeats the one above it is dropped too, so a single target isn't named twice.
+folder_layout = "{target}_{scope}/{night}"
+
+# Don't start if copying would leave less than this much free space.
+min_free_gb = 20
+
+[schedule]
+enabled = true
+at = "08:00"              # daily download time
+catchup_until = "18:00"   # if the computer was off or asleep at that time, run when it's back, until this time
+early = true              # start as soon as every rig that imaged tonight has finished (see the README)
+plan_signal = true        # listen to each ASIAIR's guiding (port 4400, listen only) for the end of its plan
+latitude = 51.48          # your site, for dawn: decimal degrees, north +. Leave both out to go by plans only
+longitude = -0.01         # east +
+
+[wait]
+quiet_minutes = 10        # a rig is finished once its frames haven't changed for this long
+poll_seconds = 60
+timeout_minutes = 60      # give up on a rig that's still saving frames after this long
+
+[copy]
+retries = 2               # extra tries for a frame that fails to copy (usually a Wi-Fi drop)
+retry_seconds = 30
+flats = false             # true: also copy flats and dark flats, into a Flats folder in each session
+
+[notify]
+desktop = true            # alert on this computer
+ntfy_url = ""             # phone alerts with the free ntfy app, e.g. "https://ntfy.sh/a-long-random-topic"
+discord_webhook = ""      # a Discord channel's webhook URL
+only_problems = false     # true: phone and Discord only when something needs a look
+
+[web]
+host = "127.0.0.1"        # "0.0.0.0": open the page from other computers on your network too
+port = 8090
+changes_from_lan = false  # true: other computers can change settings and start downloads too
+
+# One [[rig]] block per ASIAIR.
+[[rig]]
+name = "ASIAIR Plus"
+scope = "redcat51"        # short telescope name, used for {scope}
+host = "192.168.1.50"     # its address (ASIAIR app, or your router's device list); asiair.local can work too
+share = "EMMC Images"     # the ASIAIR's built-in storage; the settings page's "Find shares" lists them
+username = ""             # empty = guest, the ASIAIR default
+password = ""
+path = ""                 # advanced: read from this folder instead (a share this computer already mounted)
+enabled = true
+
+[[rig]]
+name = "ASIAIR mini"
+scope = "80ed"
+host = "192.168.1.51"
+share = "EMMC Images"

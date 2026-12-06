@@ -1,0 +1,56 @@
+# Astro Session Downloader on a NAS (Docker)
+
+If your frames end up on a NAS anyway, run the downloader on the NAS itself. It copies the frames
+straight from the ASIAIRs into a share there: no other computer has to be on in the morning, and no
+extra box is needed. It works on any NAS or Linux machine that runs Docker containers: Synology
+(Container Manager), QNAP (Container Station), Unraid, TrueNAS SCALE, OpenMediaVault, or plain
+Docker.
+
+**Not released yet.** The image will be published as `ghcr.io/dgsgc/astro-session-downloader`
+(for both Intel/AMD and ARM NAS boxes) along with the first release. Until then, build it yourself
+from this folder: `docker build -t astro-session-downloader .`
+
+## Set up
+
+1. **Make two folders** on the NAS:
+   - one for the downloader's settings and logs, for example `/volume1/docker/astro-session-downloader`;
+   - the share for the frames, for example `/volume1/astro/frames`.
+2. **Start the container** with [compose.yaml](compose.yaml). Change three things in it:
+   - `TZ`: your time zone (for example `Europe/London`, `America/New_York`). The 08:00 download and
+     which night a frame belongs to follow it, so it matters.
+   - `user`: the user and group ids that own the frames share, so the files are yours. Over SSH,
+     `id yourname` shows them (on a Synology often `1026:100`). The settings folder must belong to
+     that user too.
+   - the two folders from step 1.
+3. **Open the settings page** at `http://<your NAS>:8090` from any computer or phone at home, and
+   set it up as on the other versions:
+   - **Download folder:** `/frames` (the share, as the container sees it). Put `/frames` under
+     **External drive** too: it then refuses to download if the share isn't there, instead of
+     filling the container.
+   - **Your ASIAIRs:** use their IP addresses. Names ending in `.local` don't work from inside a
+     container unless it uses the host's network (below).
+   - **Alerts:** phone (ntfy) or Discord. "Alert on this computer" does nothing on a NAS.
+
+With plain Docker instead of compose:
+
+```bash
+docker run -d --name astro-session-downloader --restart unless-stopped \
+  -e TZ=Europe/London --user 1000:1000 \
+  -v /volume1/docker/astro-session-downloader:/config \
+  -v /volume1/astro/frames:/frames \
+  -p 8090:8090 ghcr.io/dgsgc/astro-session-downloader:latest
+```
+
+## Good to know
+
+- **Sleeping disks are fine.** Through the night it only reads the ASIAIRs' file lists, so it doesn't
+  wake the NAS's disks. They spin up when frames are copied, which takes a few seconds more.
+- **The NAS itself must stay on.** If it powers down or hibernates overnight, nothing runs: no early
+  start and no morning download until it's back (then it catches up until 18:00).
+- **Anyone on your home network can change its settings,** as with any NAS app. Don't forward port
+  8090 through your router.
+- **Host network:** to use `.local` names for the ASIAIRs, replace `ports:` with `network_mode: host`
+  in compose.yaml (or `--network host` instead of `-p`). The page is then on port 8090 of the NAS
+  directly.
+- **Updating:** pull the new image and recreate the container. Settings and history stay in the
+  settings folder.

@@ -1,0 +1,269 @@
+"""Reading frames from an ASIAIR.
+
+Two kinds of source, with the same few methods:
+  SmbSource     talks to the ASIAIR's network share directly (SMB, the same as Windows file
+                sharing), with the smbprotocol package. Nothing is mounted, so it works the
+                same on Mac, Windows and Linux, needs no admin rights, and is read-only by
+                design: files are only ever opened for reading.
+  FolderSource  reads a folder: a share the computer has already mounted, a USB drive taken
+                out of the ASIAIR, or the fake ASIAIRs in the tests.
+"""
+
+import os
+import shutil
+import socket
+from typing import BinaryIO, Iterator, List, Optional, Tuple
+
+from .config import Rig
+from .frames import frame_kind
+
+SMB_PORT = 445
+
+
+class NotConfigured(Exception):
+    pass
+
+
+class Offline(Exception):
+    """Nothing answers at the address: the rig is switched off (normal on a night off)."""
+
+
+class OpenFailed(Exception):
+    """The rig answers but its share couldn't be read."""
+
+
+Entry = Tuple[str, int, float]     # relative path with / separators, size in bytes, modification time
+
+
+def host_online(host: str, timeout: float = 3.0) -> bool:
+    try:
+        with socket.create_connection((host, SMB_PORT), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+class FolderSource:
+    def __init__(self, root: str):
+        self.root = root
+        self.label = root
+
+    def walk(self) -> Iterator[Entry]:
+        for dirpath, dirnames, filenames in os.walk(self.root):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            for fn in filenames:
+                if fn.startswith("."):
+                    continue
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, self.root).replace(os.sep, "/")
+                if not frame_kind(rel):
+                    continue
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                yield rel, st.st_size, st.st_mtime
+
+    def open(self, rel: str) -> BinaryIO:
+        return open(os.path.join(self.root, *rel.split("/")), "rb")
+
+    def mtime(self, rel: str) -> Optional[float]:
+        try:
+            return os.stat(os.path.join(self.root, *rel.split("/"))).st_mtime
+        except OSError:
+            return None
+
+    def free_bytes(self) -> Optional[int]:
+        try:
+            return shutil.disk_usage(self.root).free
+        except OSError:
+            return None
+
+    def close(self):
+        pass
+
+
+class SmbSource:
+    def __init__(self, rig: Rig, timeout: float = 15):
+        try:
+            import smbclient
+        except ImportError:
+            raise OpenFailed("the smbprotocol package isn't installed (pip install smbprotocol)")
+        self._smb = smbclient
+        self.host, self.share = rig.host, rig.share
+        self.root = f"\\\\{rig.host}\\{rig.share}"
+        self.label = f"//{rig.host}/{rig.share}"
+        user = rig.username or "guest"
+        try:
+            try:
+                # ASIAIRs share as guest, and guest sessions can't sign messages.
+                smbclient.register_session(rig.host, username=user, password=rig.password,
+                                           connection_timeout=timeout, auth_protocol="ntlm",
+                                           require_signing=bool(rig.username))
+            except TypeError:       # older smbprotocol without require_signing
+                smbclient.register_session(rig.host, username=user, password=rig.password,
+                                           connection_timeout=timeout, auth_protocol="ntlm")
+            smbclient.listdir(self.root)
+        except Exception as e:      # smbprotocol raises many kinds; all mean "couldn't read it"
+            raise OpenFailed(_smb_reason(e))
+
+    def _path(self, rel: str) -> str:
+        return self.root + "\\" + rel.replace("/", "\\")
+
+    def walk(self) -> Iterator[Entry]:
+        stack = [""]
+        while stack:
+            rel_dir = stack.pop()
+            path = self.root + ("\\" + rel_dir.replace("/", "\\") if rel_dir else "")
+            for e in self._smb.scandir(path):
+                if e.name.startswith("."):
+                    continue
+                rel = f"{rel_dir}/{e.name}" if rel_dir else e.name
+                if e.is_dir():
+                    stack.append(rel)
+                elif frame_kind(rel):
+                    st = e.stat()
+                    yield rel, st.st_size, st.st_mtime
+
+    def open(self, rel: str) -> BinaryIO:
+        return self._smb.open_file(self._path(rel), mode="rb")
+
+    def mtime(self, rel: str) -> Optional[float]:
+        try:
+            return self._smb.stat(self._path(rel)).st_mtime
+        except Exception:
+            return None
+
+    def free_bytes(self) -> Optional[int]:
+        try:
+            from smbclient._os import stat_volume
+            return int(stat_volume(self.root).caller_available_size)
+        except Exception:
+            return None
+
+    def close(self):
+        try:
+            self._smb.delete_session(self.host)
+        except Exception:
+            pass
+
+
+def _smb_reason(e: Exception) -> str:
+    text = str(e) or e.__class__.__name__
+    if "BAD_NETWORK_NAME" in text:
+        return "no share with that name (use Find shares)"
+    if "LOGON_FAILURE" in text or "ACCESS_DENIED" in text:
+        return "the ASIAIR refused the login"
+    return text.splitlines()[0][:200]
+
+
+def open_source(rig: Rig):
+    """Raises NotConfigured, Offline or OpenFailed."""
+    if rig.path:
+        if not os.path.isdir(rig.path):
+            # A mounted share disappears when the ASIAIR is off.
+            raise Offline(f"folder not found: {rig.path}")
+        return FolderSource(rig.path)
+    if not (rig.host and rig.share):
+        raise NotConfigured("no address or share")
+    if not host_online(rig.host):
+        raise Offline(rig.host)
+    return SmbSource(rig)
+
+
+def list_shares(host: str, username: str = "", password: str = "") -> List[str]:
+    """The disk shares an ASIAIR offers, for the settings page's "Find shares".
+
+    Asks the operating system's own tool first (smbutil on Mac, net view on Windows, smbclient
+    on Linux when installed), then falls back to trying the usual ASIAIR share names."""
+    if not host_online(host):
+        raise Offline(host)
+    for tool in (_shares_smbutil, _shares_netview, _shares_smbclient):
+        names = tool(host)
+        if names:
+            return names
+    return _shares_by_trying(host, username or "guest", password)
+
+
+def _run(cmd: List[str]) -> Optional[str]:
+    import subprocess
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # no console flash on Windows
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def parse_smbutil(out: str) -> List[str]:
+    """macOS `smbutil view`: a header, a dashed line, then "name   Disk   comment" rows."""
+    names = []
+    for line in out.splitlines()[2:]:
+        cols = [c for c in line.split("  ") if c.strip()]
+        if len(cols) >= 2 and cols[1].strip() == "Disk":
+            names.append(cols[0].strip())
+    return names
+
+
+def parse_netview(out: str) -> List[str]:
+    """Windows `net view \\\\host /all`: rows of "name   Disk   comment"."""
+    names = []
+    for line in out.splitlines():
+        cols = [c for c in line.split("  ") if c.strip()]
+        if len(cols) >= 2 and cols[1].strip() == "Disk":
+            names.append(cols[0].strip())
+    return names
+
+
+def parse_smbclient(out: str) -> List[str]:
+    """Linux `smbclient -L host -N -g`: "Disk|name|comment" rows."""
+    return [l.split("|")[1] for l in out.splitlines() if l.startswith("Disk|") and l.count("|") >= 2]
+
+
+def _shares_smbutil(host: str) -> List[str]:
+    if not os.path.exists("/usr/bin/smbutil"):
+        return []
+    out = _run(["/usr/bin/smbutil", "view", "-G", "-N", f"//guest@{host}"])
+    return parse_smbutil(out) if out else []
+
+
+def _shares_netview(host: str) -> List[str]:
+    if os.name != "nt":
+        return []
+    out = _run(["net", "view", f"\\\\{host}", "/all"])
+    return parse_netview(out) if out else []
+
+
+def _shares_smbclient(host: str) -> List[str]:
+    if not shutil.which("smbclient"):
+        return []
+    out = _run(["smbclient", "-L", host, "-N", "-g"])
+    return parse_smbclient(out) if out else []
+
+
+def _shares_by_trying(host: str, user: str, password: str) -> List[str]:
+    try:
+        import smbclient
+    except ImportError:
+        raise OpenFailed("the smbprotocol package isn't installed (pip install smbprotocol)")
+    try:
+        try:
+            smbclient.register_session(host, username=user, password=password, auth_protocol="ntlm",
+                                       require_signing=user != "guest")
+        except TypeError:
+            smbclient.register_session(host, username=user, password=password, auth_protocol="ntlm")
+    except Exception as e:
+        raise OpenFailed(_smb_reason(e))
+    found = []
+    for name in CANDIDATE_SHARES:
+        try:
+            smbclient.listdir(f"\\\\{host}\\{name}")
+            found.append(name)
+        except Exception:
+            pass
+    return found
+
+
+# Share names to try when no listing tool is available. "EMMC Images" is the ASIAIR's built-in
+# storage (confirmed on an ASIAIR mini and a 2600MC Air); the others are guesses for a USB drive or card.
+CANDIDATE_SHARES = ["EMMC Images", "Udisk Images", "TF Images", "SD Images", "Images"]

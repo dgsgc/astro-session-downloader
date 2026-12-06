@@ -1,0 +1,114 @@
+# Astro Session Downloader
+
+**Last night's frames, copied off your ASIAIRs and checked, before you've had breakfast.** Once imaging is over (or every morning at a set time) it copies the new light frames, and flats if you like, from each ASIAIR on your network to your own drive, sorts them into a folder per target and night, checks every copy, and tells you what arrived: on your computer, and on your phone if you like.
+
+- **Set up in a web page:** add your ASIAIRs, pick a folder, done. "Find shares" finds the right storage on each ASIAIR, and "Check" shows exactly where each frame will go before anything is copied.
+- **Safe for your data:** it only ever reads from the ASIAIRs. Nothing on them is deleted, moved or changed, and nothing on your drive is ever overwritten.
+- **Checked:** every frame is compared by checksum after copying. A Wi-Fi blip gets a retry, not a broken file.
+- **Waits for the last frame:** it starts once frames have stopped changing, so a frame still being saved is never copied half-finished.
+- **Tidy folders:** `M 31_redcat51/2026-11-12/`, with frames taken after midnight kept with the evening they belong to. Choose your own layout if you prefer, for example a folder per mosaic, panel, night and filter: `NGC 7000/NGC 7000_1-2/2026-11-12/OIII/`.
+- **Nights off are normal:** rigs switched off give a calm "nothing to download", not an error.
+- **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord.
+- **Mac, Windows, Linux and Raspberry Pi.**
+
+Project page: https://astroimagingtools.com/astro-session-downloader/
+
+**Status: in development, not released.** The download logic has run every morning on an ASIAIR mini and a ZWO ASI2600MC Air since November 2026 (as Mac scripts). This app version passes its tests on macOS and Windows, but hasn't yet been tried against a real ASIAIR.
+
+## Install
+
+Downloads are on the [releases page](https://github.com/dgsgc/astro-session-downloader/releases/latest) (from the first release):
+
+| System | Download | Guide |
+|---|---|---|
+| Mac (macOS 13 or later) | `Astro-Session-Downloader-Apple-Silicon.zip` or `…-Intel.zip` | [mac/README.md](mac/README.md) |
+| Windows 10 or 11 (64-bit) | `Astro-Session-Downloader-Setup.exe` | [windows/README.md](windows/README.md) |
+| NAS (Synology, QNAP, Unraid, TrueNAS, any Docker) | `ghcr.io/dgsgc/astro-session-downloader` | [docker/README.md](docker/README.md) |
+| Linux, Raspberry Pi | the source code (zip) | below |
+
+The Mac and Windows apps have Python and everything else inside. They aren't signed by Apple or Microsoft yet, so the first time you open them your computer warns you: the guides say how to open them anyway.
+
+**Linux and Raspberry Pi** (Raspberry Pi OS Bookworm or newer, or any Linux with Python 3.11): download the source code and run `tools/install_service_linux.sh` from its folder. It installs the Python packages in a private environment (`.venv`, so nothing system-wide), starts the downloader now and at every boot, and asks whether you want to set it up from other computers on your network: say yes on a Pi without a screen, then open `http://<the Pi's name>.local:8090` from your phone or computer. `tools/install_service_linux.sh --remove` takes it off again.
+
+**From source** on any system with Python 3.11 or later:
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 -m asd
+```
+
+It opens the settings page at http://localhost:8090. To start it at login: `tools/install_service_mac.sh` on a Mac, or `powershell -ExecutionPolicy Bypass -File tools\install_service_windows.ps1` on Windows.
+
+Run it on a computer that's on, or wakes up, in the morning, on the same network as your ASIAIRs. Each ASIAIR must be on your home network (station mode), not only its own hotspot.
+
+## Setting up
+
+On the settings page:
+
+1. **Where the frames go:** your download folder. If it's on an external drive, put the drive under **External drive** (the page suggests it), so nothing is downloaded while the drive is unplugged.
+2. **Your ASIAIRs:** a name, a short telescope name for the folders, and the address (from the ASIAIR app or your router; give it a fixed address in your router if you can). Click **Find shares** and pick the storage holding your images: usually **EMMC Images**.
+   Tick **Also copy flats** if your plans take flats (ASIAIR autorun flats, for example).
+3. **When:** 08:00 by default. If the computer is off or asleep then, it catches up when it's back, until 18:00. **Start as soon as imaging is over** is on by default (see below); add your latitude and longitude (**Use this computer's location** fills them in) so it can also go by dawn.
+4. **Alerts:** on this computer, and optionally your phone (ntfy) or Discord. **Send a test alert** to check.
+5. **Save**, then **Check (copy nothing)** to see where everything would go, and **Download now** for the first run.
+
+## Every morning
+
+| Alert | Meaning |
+| --- | --- |
+| **Frames downloaded** | New frames copied and checked, with a count per rig and target. |
+| **No new frames** | The rigs were on but there was nothing new. |
+| **Nothing to download** | No ASIAIR answered. Normal after a night off. |
+| **Needs a look** | A frame wouldn't copy, a file name clashed, or a rig was still saving frames after an hour. The page's log says which. |
+| **Download failed** | It couldn't start: the drive isn't connected, isn't writable, or is too full. It tries again every hour until the catch-up time. |
+
+**Starting early.** Through the night the app looks at each rig's frames every few minutes. Once every rig that imaged has stopped saving frames for the quiet time (10 minutes) and its plan has ended, or dawn has come, the download starts there and then: often in the small hours. A plan has ended when the ASIAIR stops its guide camera after guiding, which it only does when the plan is finished (the app listens on the ASIAIR's guiding port, 4400, and never sends it anything). A rig that's switched off, or hasn't saved anything tonight, doesn't hold the others up, and on a night off nothing happens early. The morning download still runs at the set time to pick up anything later, and after a good early start it only alerts you if it copied something.
+
+**Deleting frames from the ASIAIR is up to you,** once you're happy they're safely copied. Frames left on the ASIAIR are skipped next time, unless you've moved them out of the download folder, in which case they're copied again.
+
+## Questions
+
+**Which frames does it copy?** Light frames: `.fit` and `.fits` files in a folder called `Light`, as the ASIAIR saves them in Autorun and Plan. With **Also copy flats** on, flats and dark flats too: each goes into a `Flats` (or `Dark Flats`) folder inside the session of every target that rig shot that night, with a filter folder inside it if your layout has no `{filter}`. Flats from a night with no light frames go under `Flats`. Darks, bias frames and JPEG previews are left alone.
+
+**How does it name the target folder?** From the folder the ASIAIR saved the frame in, or else from the file name (`Light_M 31_120.0s_...`). Characters some drives can't store, such as `:`, become `_`.
+
+**What if a file of the same name is already there?** Same size: skipped as already copied. Different size: both are left untouched and the alert says "needs a look".
+
+**Does it upset imaging?** It only reads files, and waits until the ASIAIR has stopped saving frames. Through the night it lists each rig's frames every 5 minutes (a few seconds' work) and listens to its guiding events; it never sends the ASIAIR anything. Untick **Start as soon as imaging is over** if you'd rather nothing touched the ASIAIRs until morning.
+
+**Can I open the page from my phone?** Set `host = "0.0.0.0"` under `[web]` in the settings file to view it from other devices on your network. Changing settings still only works on the computer it runs on, unless you also set `changes_from_lan = true`.
+
+**Mac: "macOS blocked access" with an external drive.** When run from source in the background, macOS can silently refuse Python access to external drives. Add your Python to System Settings → Privacy & Security → Full Disk Access. The Mac app, when it's ready, asks for access properly instead.
+
+## How it works
+
+1. **Connect.** Each ASIAIR shares its storage over SMB (Windows file sharing). The app talks to it directly with the [smbprotocol](https://github.com/jborean93/smbprotocol) package, as a guest, opening files for reading only. Nothing is mounted, so it works the same on every system and needs no admin rights. An ASIAIR that doesn't answer counts as switched off.
+2. **Wait for the last frame.** It lists the frames and their sizes, and waits until that list hasn't changed for 10 minutes (only a minute after an early start, which has already seen them go quiet).
+3. **Plan.** It works out each frame's target and night, skips frames already on your drive, and checks there's enough free space, leaving at least 20 GB.
+4. **Copy and check.** Each frame is read once: the data goes to a temporary file while a SHA-256 checksum is worked out from the same bytes. The temporary file is then read back from your drive and checksummed again. Only if both match and the size is right is it renamed into place, never replacing an existing file. The file's date is kept.
+5. **Report.** One alert sums up the run; the page shows the history and each run's log.
+
+## Development
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+The tests build fake ASIAIR folders (and, on a Mac, a temporary exFAT disk) and run the whole download against them, plus the schedule, the settings file and the settings page. They never touch a real drive or ASIAIR.
+
+| File | What it does |
+|---|---|
+| `asd/engine.py` | One download run: connect, wait, plan, copy, report |
+| `asd/copier.py` | Copying one frame with checksums, never overwriting |
+| `asd/frames.py` | Which files are light frames; target, night and folder names |
+| `asd/sources.py` | Reading an ASIAIR's share (smbprotocol), or a folder |
+| `asd/service.py` | The daily schedule and catch-up |
+| `asd/web.py`, `asd/web_static/` | The settings page |
+| `asd/notify.py` | Desktop, ntfy and Discord alerts |
+| `asd/config.py` | The settings file |
+| `mac/` | The Mac app: menu-bar app, background launcher, build script |
+| `windows/` | The Windows app: tray icon (`asdwin`), build script, installer |
+
+## Licence
+
+MIT: see [LICENSE](LICENSE). Use it, change it, share it.

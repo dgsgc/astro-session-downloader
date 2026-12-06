@@ -1,0 +1,18 @@
+# Astro Session Downloader with Docker Compose (Synology Container Manager "Project", Portainer
+# "Stack", or `docker compose up -d`). Change the three marked lines, then open
+# http://<your NAS>:8090 to set it up. See docker/README.md.
+services:
+  astro-session-downloader:
+    image: ghcr.io/dgsgc/astro-session-downloader:latest
+    container_name: astro-session-downloader
+    restart: unless-stopped
+    environment:
+      TZ: Europe/London                       # <- your time zone
+    # Run as the user that owns your share, so the frames are yours (Synology: often 1026:100;
+    # find yours with `id` over SSH). Leave out to run as root.
+    user: "1000:1000"                         # <- your user and group id
+    volumes:
+      - ./config:/config
+      - /volume1/astro/frames:/frames         # <- the share the frames go to
+    ports:
+      - "8090:8090"
