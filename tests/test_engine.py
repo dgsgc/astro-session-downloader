@@ -303,6 +303,12 @@ class CheckAndLayout(Base):
         # colour cameras: no filter
         self.assertEqual(f("Light_M 31_120.0s_Bin1_2600MC_gain100_20261112-201000_-10.0C_0001.fit"), "")
         self.assertEqual(f("Light_M 33_300.0s_Bin1_20261112-214006_267deg_0001.fit"), "")
+        # file names without the camera and gain (an ASIAIR naming setting)
+        self.assertEqual(f("Light_ASD Test_10.0s_Bin1_L_20261207-100526_278.4deg_0001.fit"), "L")
+        self.assertEqual(f("Light_M 33_300.0s_Bin1_O_20261207-100526_0001.fit"), "OIII")
+        self.assertEqual(f("Light_M 33_300.0s_Bin1_533MM_Ha_20261207-100526_0001.fit"), "Ha")
+        self.assertEqual(f("Light_M 33_300.0s_Bin1_2600MC_20261207-100526_0001.fit"), "")
+        self.assertEqual(f("Light_M 33_300.0s_Bin1_gain100_20261207-100526_-10.0C_0001.fit"), "")
 
     def test_target_from_name_with_ms_exposure(self):
         self.assertEqual(frames.target_for(

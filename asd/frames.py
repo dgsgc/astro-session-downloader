@@ -18,6 +18,11 @@ _UNSAFE = re.compile(r'[:*?"<>|\\/]')
 _TARGET_FROM_NAME = re.compile(r"^[Ll]ight_(.+)_[0-9]+(\.[0-9]+)?m?s_")
 # ..._Bin1_533MM_O_gain100_...: camera, then filter (mono cameras with a filter wheel only)
 _FILTER_FROM_NAME = re.compile(r"_Bin[0-9]+_[^_]+_([^_]+)_gain[0-9]", re.IGNORECASE)
+# The ASIAIR's file-name settings can leave out the camera and gain: ..._Bin1_L_20261207-100526_...
+# Then whatever sits between Bin and the timestamp, less any camera, gain or temperature, is the filter.
+_BIN_TO_STAMP = re.compile(r"_Bin[0-9]+_(.*?)_?20[0-9]{6}-[0-9]{6}", re.IGNORECASE)
+_NOT_A_FILTER = re.compile(r"^(gain[0-9]+|offset[0-9]+|-?[0-9.]+C|(ASI)?[0-9]{3,4}(MM|MC|M|C)([ -]?(Pro|Duo|Air))?)$",
+                           re.IGNORECASE)
 # The ASIAIR's one-letter narrowband names, spelled out as most people name their folders.
 FILTER_NAMES = {"H": "Ha", "O": "OIII", "S": "SII"}
 _STAMP = re.compile(r"(20[0-9][0-9])-?([01][0-9])-?([0-3][0-9])[-_T]([0-2][0-9])-?([0-5][0-9])-?([0-5][0-9])")
@@ -91,9 +96,14 @@ def target_for(rel: str) -> str:
 def filter_for(name: str) -> str:
     """The filter in an ASIAIR file name ("O" becomes "OIII"), or "" for a colour camera."""
     m = _FILTER_FROM_NAME.search(name)
-    if not m:
-        return ""
-    f = m.group(1)
+    if m:
+        f = m.group(1)
+    else:
+        m = _BIN_TO_STAMP.search(name)
+        words = [w for w in (m.group(1).split("_") if m else []) if w and not _NOT_A_FILTER.match(w)]
+        if len(words) != 1:
+            return ""
+        f = words[0]
     return safe_name(FILTER_NAMES.get(f.upper(), f)) if len(f) <= 1 else safe_name(f)
 
 

@@ -29,6 +29,8 @@ def _logging(state_dir: str, verbose: bool):
     os.makedirs(state_dir, exist_ok=True)
     root = logging.getLogger()
     root.setLevel(logging.INFO)
+    for noisy in ("smbprotocol", "smbclient", "spnego"):    # a line per SMB message otherwise
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S")
     fh = logging.handlers.RotatingFileHandler(os.path.join(state_dir, "asd.log"), maxBytes=2_000_000,
                                               backupCount=3, encoding="utf-8")
