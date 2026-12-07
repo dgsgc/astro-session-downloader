@@ -25,6 +25,8 @@ class Rig:
     password: str = ""
     path: str = ""              # read from this folder instead (a share the computer already mounted)
     enabled: bool = True
+    device: str = "asiair"      # asiair, seestar, ekos, stellavita or other (see devices.py)
+    folder: str = ""            # only read this folder inside the share (empty = all of it)
 
     @property
     def scope_or_name(self) -> str:
@@ -92,13 +94,13 @@ class Config:
         if not self.download_root:
             out.append("Choose a download folder.")
         if not [r for r in self.rigs if r.enabled]:
-            out.append("Add at least one ASIAIR.")
+            out.append("Add at least one ASIAIR or other device.")
         for r in self.rigs:
             if r.enabled and not (r.path or (r.host and r.share)):
                 out.append(f"{r.name}: needs an address and a share.")
         names = [r.name for r in self.rigs]
         if len(set(names)) != len(names):
-            out.append("Each ASIAIR needs a different name.")
+            out.append("Each device needs a different name.")
         return out
 
 
@@ -136,9 +138,13 @@ def from_dict(raw: dict, path: str = "") -> Config:
             raise ConfigError(f"[schedule]: {what} must be a number between -{lim} and {lim}")
     if (s.latitude is None) != (s.longitude is None):
         raise ConfigError("[schedule]: give both latitude and longitude, or neither")
+    from . import devices
     for r in cfg.rigs:
         if not r.name.strip():
-            raise ConfigError("Every ASIAIR needs a name.")
+            raise ConfigError("Every device needs a name.")
+        if r.device not in devices.DEVICES:
+            raise ConfigError(f"{r.name}: unknown device '{r.device}' (use one of: {', '.join(devices.keys())})")
+        r.folder = r.folder.strip().strip("/\\").replace("\\", "/")
     cfg.download_root = os.path.expanduser(cfg.download_root)
     cfg.volume_path = os.path.expanduser(cfg.volume_path)
     for r in cfg.rigs:

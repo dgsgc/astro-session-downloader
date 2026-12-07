@@ -26,7 +26,7 @@ FLAT = "Flat_1.0ms_Bin1_533MM_gain100_20261112-180000_-10.0C_0001.fit"
 class Flats(Base):
     def test_off_by_default(self):
         res = self.run_dl(check=True)
-        self.assertIn("ASIAIR mini: 4 light frames on the ASIAIR, 1 flats (not copied: flats are off)", res.lines)
+        self.assertIn("ASIAIR mini: 4 light frames there, 1 flats (not copied: flats are off)", res.lines)
         res = self.run_dl()
         self.assertFalse([n for _, _, fn in os.walk(self.wip) for n in fn if n.startswith("Flat_")])
 

@@ -43,7 +43,7 @@ from this folder: `docker build -t astro-session-downloader .`
    - **Download folder:** `/frames` (the share, as the container sees it). Put `/frames` under
      **External drive** too: it then refuses to download if the share isn't there, instead of
      filling the container.
-   - **Your ASIAIRs:** use their IP addresses. Names ending in `.local` and the **Find ASIAIRs**
+   - **Your devices:** use their IP addresses. Names ending in `.local` and the **Find devices**
      button don't work from inside a container unless it uses the host's network (below).
    - **Alerts:** phone (ntfy) or Discord. "Alert on this computer" does nothing on a NAS.
 

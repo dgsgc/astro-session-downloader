@@ -6,7 +6,8 @@ tonight has finished:
 
 * its frames haven't changed for the quiet time (Wait.quiet_minutes), and
 * its plan has ended (the ASIAIR stopped its guide camera after guiding; see planwatch), or
-  dawn has come (needs your latitude and longitude).
+  dawn has come (needs your latitude and longitude). Other devices don't say when their plan
+  ends, so for them it's dawn.
 
 A rig that is switched off, or that hasn't saved anything tonight, doesn't hold the others up.
 Nothing happens early on a night nobody imaged. The morning download still runs at the set time
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import config as config_mod
+from . import devices
 from . import sun
 from .sources import NotConfigured, Offline, open_source
 
@@ -86,6 +88,7 @@ def decide(cfg: config_mod.Config, rigs: Dict[str, RigNight], plans: Dict[str, O
     dawn = has_location and sun.is_dawn(t, s.latitude, s.longitude, DAWN_LIMIT)
     quiet = cfg.wait.quiet_minutes * 60
     waiting = []
+    signal = {r.name: s.plan_signal and devices.get(r.device).plan_signal for r in cfg.rigs}
     for name, r in sorted(active.items()):
         if t - r.last_change < quiet:
             waiting.append(f"{name} is still saving frames")
@@ -97,7 +100,7 @@ def decide(cfg: config_mod.Config, rigs: Dict[str, RigNight], plans: Dict[str, O
             continue
         waiting.append(f"{name}: waiting for its plan to end"
                        + ("" if has_location else " (or set your location for dawn)")
-                       if s.plan_signal else
+                       if signal.get(name, s.plan_signal) else
                        f"{name}: waiting for dawn" + ("" if has_location else " (set your location)"))
     if waiting:
         return False, "; ".join(waiting)

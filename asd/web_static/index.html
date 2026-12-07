@@ -42,7 +42,7 @@ p { margin: 6px 0; }
 section { background: var(--row); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
 label { display: block; font-size: 13px; color: var(--text2); margin: 12px 0 4px; }
 label.inline { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 15px; margin: 10px 0; }
-input[type=text], input[type=password], input[type=number], input[type=time] {
+input[type=text], input[type=password], input[type=number], input[type=time], select {
   width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--field); color: var(--text); font: inherit;
 }
@@ -70,6 +70,7 @@ button:disabled { opacity: .5; cursor: default; }
 .rig { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; }
 .rig-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rig-head strong { font-size: 16px; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #2a2316; color: var(--amber-lt); margin-right: 8px; }
 .shares { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .shares button { padding: 4px 10px; font-size: 13px; }
 .msg { margin-top: 8px; font-size: 13px; }
@@ -100,7 +101,7 @@ code { font-size: 13px; }
 <nav class="tabs" id="tabs">
   <button type="button" data-for="status">Status</button>
   <button type="button" data-for="frames">Frames</button>
-  <button type="button" data-for="rigs">ASIAIRs</button>
+  <button type="button" data-for="rigs">Devices</button>
   <button type="button" data-for="when">When</button>
   <button type="button" data-for="alerts">Alerts</button>
   <button type="button" data-for="history">History</button>
@@ -111,7 +112,7 @@ code { font-size: 13px; }
 <div id="banners"></div>
 
 <div data-tab="status">
-<p class="lead">Copies last night's light frames (and flats, if you like) off your ASIAIRs every morning, or as soon as imaging is over, checks every copy, and tells you what arrived. It only reads from the ASIAIRs: nothing on them is ever deleted or changed.</p>
+<p class="lead">Copies last night's light frames (and flats, if you like) off your ASIAIRs (or Seestar, StellarMate, StellaVita and others) every morning, or as soon as imaging is over, checks every copy, and tells you what arrived. It only reads from them: nothing on them is ever deleted or changed.</p>
 
 <section id="status-section">
   <h2>Status</h2>
@@ -154,10 +155,10 @@ code { font-size: 13px; }
 </section>
 
 <section data-tab="rigs">
-  <h2>Your ASIAIRs</h2>
-  <p class="hint">Each ASIAIR must be on your home network (station mode), not only its own hotspot. Its address is in the ASIAIR app or your router's device list; give it a fixed address in your router if you can.</p>
+  <h2>Your ASIAIRs and other devices</h2>
+  <p class="hint">Each one must be on your home network (station mode), not only its own hotspot. Its address is in its app or your router's device list; give it a fixed address in your router if you can.</p>
   <div id="rigs"></div>
-  <div class="buttons"><button type="button" id="btn-find-rigs">Find ASIAIRs</button><button type="button" id="btn-add-rig">Add one by hand</button></div>
+  <div class="buttons"><button type="button" id="btn-find-rigs">Find devices</button><button type="button" id="btn-add-rig">Add one by hand</button></div>
   <div class="msg" id="find-msg"></div>
   <div class="shares" id="find-out"></div>
 </section>
@@ -172,7 +173,7 @@ code { font-size: 13px; }
   <p class="hint">If this computer is off or asleep at that time, the download runs when it's back, until the catch-up time. It waits until every rig's frames have stopped changing for <input type="number" id="quiet_minutes" min="0" step="1" style="width:64px;padding:3px 6px"> minutes, so a frame still being saved is never copied.</p>
   <label class="inline"><input type="checkbox" id="schedule_early"> Start as soon as imaging is over</label>
   <div id="early-opts">
-    <label class="inline"><input type="checkbox" id="schedule_plan_signal"> Listen to each ASIAIR's guiding for the end of its plan</label>
+    <label class="inline"><input type="checkbox" id="schedule_plan_signal"> Listen to each ASIAIR's guiding for the end of its plan (other devices go by dawn)</label>
     <div class="row">
       <div><label for="schedule_lat">Your latitude (for dawn)</label><input type="number" id="schedule_lat" step="any" min="-90" max="90" placeholder="51.48"></div>
       <div><label for="schedule_lon">Longitude (east +)</label><input type="number" id="schedule_lon" step="any" min="-180" max="180" placeholder="-0.01"></div>
@@ -216,24 +217,31 @@ code { font-size: 13px; }
 <template id="rig-tpl">
   <div class="rig">
     <div class="rig-head"><strong class="rig-title">ASIAIR</strong>
-      <span><label class="inline" style="margin:0;font-size:13px"><input type="checkbox" class="f-enabled"> On</label></span></div>
+      <span style="display:flex;align-items:center;white-space:nowrap"><span class="badge test-badge hidden" title="Not yet tried against the real device. Please tell us how it goes.">test version</span>
+      <label class="inline" style="margin:0;font-size:13px"><input type="checkbox" class="f-enabled"> On</label></span></div>
     <div class="row">
+      <div><label>Device</label><select class="f-device"></select></div>
       <div><label>Name</label><input type="text" class="f-name" placeholder="ASIAIR Plus"></div>
       <div><label>Telescope (short, for folder names)</label><input type="text" class="f-scope" placeholder="redcat51"></div>
       <div><label>Address</label><input type="text" class="f-host" placeholder="192.168.1.50 or asiair.local"></div>
       <div><label>Share</label><input type="text" class="f-share" placeholder="EMMC Images"></div>
     </div>
+    <div class="hint dev-hint"></div>
     <div class="buttons" style="margin-top:8px"><button type="button" class="b-shares">Find shares</button></div>
     <div class="shares"></div>
     <div class="msg rig-msg"></div>
     <details style="margin-top:10px"><summary>More</summary>
       <div class="row">
-        <div><label>Username (leave empty for guest, the ASIAIR default)</label><input type="text" class="f-username"></div>
+        <div><label class="user-label">Username (leave empty for guest, the ASIAIR default)</label><input type="text" class="f-username"></div>
         <div><label>Password</label><input type="password" class="f-password" autocomplete="new-password"></div>
       </div>
+      <label>Only this folder in the share (leave empty for all of it)</label>
+      <input type="text" class="f-folder" placeholder="for example MyWorks">
       <label>Or read from a folder instead (a share this computer already mounted)</label>
       <input type="text" class="f-path">
-      <div class="buttons"><button type="button" class="danger b-remove">Remove this ASIAIR</button></div>
+      <div class="buttons"><button type="button" class="b-listing">Make a folder listing</button><button type="button" class="danger b-remove">Remove this device</button></div>
+      <div class="hint">The folder listing is a text file of every file name on the device (no pictures), with what the downloader makes of each one. Send it to the developer if your frames aren't found or land in the wrong folders.</div>
+      <div class="msg listing-msg"></div>
     </details>
   </div>
 </template>
@@ -372,10 +380,33 @@ function fillForm(c) {
 function addRig(r) {
   const el = $("rig-tpl").content.firstElementChild.cloneNode(true);
   const f = (cls) => el.querySelector(".f-" + cls);
-  for (const k of ["name", "scope", "host", "share", "username", "password", "path"]) f(k).value = r[k] || "";
+  for (const k of ["name", "scope", "host", "share", "username", "password", "path", "folder"]) f(k).value = r[k] || "";
   f("enabled").checked = r.enabled !== false;
-  const title = () => el.querySelector(".rig-title").textContent = f("name").value || "ASIAIR";
-  f("name").addEventListener("input", title); title();
+  const sel = f("device");
+  for (const d of state.devices || []) {
+    const o = document.createElement("option"); o.value = d.key; o.textContent = d.label + (d.tested ? "" : " (test version)");
+    sel.appendChild(o);
+  }
+  sel.value = r.device || "asiair";
+  const dev = () => (state.devices || []).find(d => d.key === sel.value) || {label: "ASIAIR", tested: true, guest: true, share: "EMMC Images", hint: ""};
+  const title = () => el.querySelector(".rig-title").textContent = f("name").value || dev().label;
+  const showDev = () => {
+    const d = dev();
+    el.querySelector(".test-badge").classList.toggle("hidden", !!d.tested);
+    el.querySelector(".dev-hint").textContent = d.hint + (d.tested ? "" : " Test version: not yet tried on a real one, so please check the first download.");
+    f("share").placeholder = d.share || "use Find shares";
+    f("name").placeholder = d.key === "asiair" ? "ASIAIR Plus" : d.label.split(" (")[0];
+    f("host").placeholder = "192.168.1.50" + ({asiair: " or asiair.local", ekos: " or stellarmate.local"}[d.key] || "");
+    el.querySelector(".user-label").textContent = d.guest ? "Username (leave empty for guest, the " + d.label + " default)" : "Username (its file sharing login)";
+    title();
+  };
+  sel.addEventListener("change", () => {
+    const d = dev();
+    if (!f("share").value || f("share").value === "EMMC Images") f("share").value = d.share || "";
+    showDev(); markDirty();
+  });
+  f("name").addEventListener("input", title); showDev();
+  el.querySelector(".b-listing").onclick = () => makeListing(el);
   el.querySelector(".b-remove").onclick = () => { el.remove(); markDirty(); };
   el.querySelector(".b-shares").onclick = () => findShares(el);
   $("rigs").appendChild(el);
@@ -404,9 +435,11 @@ function readForm() {
   c.notify.check_updates = $("check_updates").checked;
   c.rig = [...document.querySelectorAll("#rigs .rig")].map(el => {
     const v = (k) => el.querySelector(".f-" + k).value.trim();
-    return {name: v("name") || "ASIAIR", scope: v("scope"), host: v("host"), share: v("share"),
+    const device = el.querySelector(".f-device").value || "asiair";
+    const label = ((state.devices || []).find(d => d.key === device) || {label: "ASIAIR"}).label.split(" (")[0];
+    return {name: v("name") || label, scope: v("scope"), host: v("host"), share: v("share"),
             username: v("username"), password: el.querySelector(".f-password").value, path: v("path"),
-            enabled: el.querySelector(".f-enabled").checked};
+            enabled: el.querySelector(".f-enabled").checked, device, folder: v("folder")};
   });
   return c;
 }
@@ -457,9 +490,10 @@ async function findShares(el) {
   msg.textContent = "Looking…"; msg.className = "msg rig-msg"; box.innerHTML = "";
   try {
     const j = await api("/api/find-shares", {host, username: el.querySelector(".f-username").value.trim(),
-                                              password: el.querySelector(".f-password").value});
+                                              password: el.querySelector(".f-password").value,
+                                              device: el.querySelector(".f-device").value});
     if (!j.ok) { msg.textContent = j.error; msg.className = "msg rig-msg bad"; return; }
-    if (!j.shares.length) { msg.textContent = "It answered but offered no shares."; msg.className = "msg rig-msg bad"; return; }
+    if (!j.shares.length) { msg.textContent = "It answered but no share was found. Check the username and password under More, or type the share name from its guide."; msg.className = "msg rig-msg bad"; return; }
     msg.textContent = "Pick the one holding your images (usually EMMC Images):";
     for (const name of j.shares) {
       const b = document.createElement("button"); b.type = "button"; b.textContent = name;
@@ -516,20 +550,22 @@ $("btn-find-rigs").onclick = async () => {
   const msg = $("find-msg"), out = $("find-out");
   msg.textContent = "Looking through your network (a few seconds)…"; msg.className = "msg"; out.innerHTML = "";
   try {
-    const j = await api("/api/find-asiairs", {});
+    const j = await api("/api/find-devices", {});
     if (!j.ok) { msg.textContent = j.error; msg.className = "msg bad"; return; }
     const have = new Set([...document.querySelectorAll("#rigs .f-host")].map(i => i.value.trim()));
-    const fresh = j.found.filter(h => !have.has(h));
+    const fresh = j.found.filter(d => !have.has(d.host));
     if (!j.found.length) {
-      msg.textContent = (j.hint || "None found. Is the ASIAIR on, and joined to your home Wi-Fi (station mode)? You can also add it by hand.");
+      msg.textContent = (j.hint || "None found. Is it on, and joined to your home Wi-Fi (station mode)? You can also add it by hand.");
       msg.className = "msg bad"; return;
     }
-    if (!fresh.length) { msg.textContent = "Found " + j.found.join(", ") + ": already in your list."; msg.className = "msg good"; return; }
-    msg.textContent = "Found these. Click one to add it, then give it a name:"; msg.className = "msg good";
-    for (const h of fresh) {
-      const b = document.createElement("button"); b.type = "button"; b.textContent = h;
+    if (!fresh.length) { msg.textContent = "Found " + j.found.map(d => d.host).join(", ") + ": already in your list."; msg.className = "msg good"; return; }
+    msg.textContent = "Found these. Click one to add it, then check its device type and give it a name:"; msg.className = "msg good";
+    for (const d of fresh) {
+      const info = (state.devices || []).find(x => x.key === d.device) || {label: d.device, share: ""};
+      const b = document.createElement("button"); b.type = "button";
+      b.textContent = d.host + " · " + info.label.split(" (")[0] + (d.name ? " (" + d.name + ")" : "");
       b.onclick = () => {
-        addRig({host: h, share: "EMMC Images", enabled: true}); markDirty(); b.remove();
+        addRig({host: d.host, device: d.device, share: info.share, enabled: true}); markDirty(); b.remove();
         const added = [...document.querySelectorAll("#rigs .rig")].pop();
         added?.querySelector(".f-name").focus();
         if (!out.children.length) msg.textContent = "";
@@ -539,6 +575,16 @@ $("btn-find-rigs").onclick = async () => {
   } catch (e) { msg.textContent = e.message; msg.className = "msg bad"; }
 };
 $("btn-add-rig").onclick = () => { addRig({share: "EMMC Images", enabled: true}); markDirty(); };
+async function makeListing(el) {
+  const msg = el.querySelector(".listing-msg");
+  if (dirty) { msg.textContent = "Save your settings first."; msg.className = "msg listing-msg bad"; return; }
+  msg.textContent = "Listing every file (can take a minute)…"; msg.className = "msg listing-msg";
+  try {
+    const j = await api("/api/listing", {name: el.querySelector(".f-name").value.trim() || el.querySelector(".rig-title").textContent});
+    if (!j.ok) { msg.textContent = j.error; msg.className = "msg listing-msg bad"; return; }
+    msg.textContent = "Saved: " + j.path; msg.className = "msg listing-msg good";
+  } catch (e) { msg.textContent = e.message; msg.className = "msg listing-msg bad"; }
+}
 $("btn-run").onclick = async () => {
   if (dirty) { alert("Save your settings first."); return; }
   $("check-out").classList.add("hidden");
@@ -549,7 +595,7 @@ $("btn-stop").onclick = async () => { await api("/api/stop", {}); refresh(); };
 $("btn-check").onclick = async () => {
   if (dirty) { alert("Save your settings first."); return; }
   const out = $("check-out");
-  out.classList.remove("hidden"); out.innerHTML = '<p class="hint">Connecting to your ASIAIRs…</p>';
+  out.classList.remove("hidden"); out.innerHTML = '<p class="hint">Connecting…</p>';
   setTimeout(refresh, 300);
   try {
     const j = await api("/api/check", {});
@@ -557,7 +603,7 @@ $("btn-check").onclick = async () => {
     if (!r) { out.innerHTML = '<p class="msg bad">The check didn\'t finish: see the log.</p>'; return; }
     let h = r.lines.map(l => `<p>${esc(l)}</p>`).join("");
     if (r.plan.length) {
-      h += '<table class="plan"><thead><tr><th>Folder</th><th>New</th><th>Already there</th><th>ASIAIR</th></tr></thead><tbody>' +
+      h += '<table class="plan"><thead><tr><th>Folder</th><th>New</th><th>Already there</th><th>From</th></tr></thead><tbody>' +
         r.plan.map(p => `<tr><td>${esc(p.folder)}/</td><td>${p.new}</td><td>${p.already}</td><td>${esc(p.rig)}</td></tr>`).join("") +
         "</tbody></table>";
     }

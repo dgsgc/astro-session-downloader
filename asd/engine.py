@@ -23,7 +23,8 @@ from typing import Callable, Dict, List, Optional
 
 from . import copier
 from .config import Config, Rig
-from .frames import dest_rel, filter_for, flats_folders, frame_kind, night_date, target_for
+from . import devices
+from .frames import dest_rel, flats_folders, night_date
 from .sources import NotConfigured, Offline, OpenFailed, open_source
 
 log = logging.getLogger(__name__)
@@ -35,8 +36,8 @@ class RigResult:
     name: str
     state: str = "waiting"          # off, skipped, ready
     note: str = ""
-    frames: int = 0                 # light frames on the ASIAIR
-    flats: int = 0                  # flats and dark flats on the ASIAIR
+    frames: int = 0                 # light frames on the rig
+    flats: int = 0                  # flats and dark flats on the rig
     copied: int = 0
     targets: Dict[str, int] = field(default_factory=dict)
     free_bytes: Optional[int] = None
@@ -178,7 +179,7 @@ class Run:
         cfg, res = self.cfg, self.res
         rigs = [r for r in cfg.rigs if r.enabled]
         if not rigs:
-            self._fail("No ASIAIRs set up yet.")
+            self._fail("No ASIAIRs or other devices set up yet.")
 
         # 1. Connect
         src: Dict[str, object] = {}
@@ -201,7 +202,7 @@ class Run:
                 self.warn(f"{rig.name}: skipped ({rr.note})")
 
         if all(r.state == "off" for r in res.rigs):
-            msg = "No ASIAIRs reachable (switched off?). Nothing to download."
+            msg = "No rig reachable (switched off?). Nothing to download."
             self._finish("idle", "Frame download: nothing to download", [msg])
 
         # 2. Download drive
@@ -255,10 +256,11 @@ class Run:
                     sig[rig.name], since[rig.name], listing[rig.name] = s, self.now(), entries
                 if not entries or self.now() - since[rig.name] >= quiet:
                     rr.state = "ready"
-                    rr.frames = sum(1 for e in entries if frame_kind(e[0]) == "light")
+                    kind = devices.get(rig.device).kind
+                    rr.frames = sum(1 for e in entries if kind(e[0]) == "light")
                     rr.flats = len(entries) - rr.frames
                     self.info(f"{rig.name}: ready, {rr.frames} light frames"
-                              + (f" and {rr.flats} flats" if rr.flats else "") + " on the ASIAIR")
+                              + (f" and {rr.flats} flats" if rr.flats else "") + " there")
                 elif self.now() - start >= cfg.wait.timeout_minutes * 60:
                     rr.state = "skipped"
                     rr.note = f"frames still changing after {cfg.wait.timeout_minutes:g} min"
@@ -278,25 +280,26 @@ class Run:
                 continue
             # Lights first; flats go into the sessions of the targets this rig shot that night
             # (every light still on the ASIAIR counts, copied today or before).
+            dev = devices.get(rig.device)
             lights, flats, nights = [], [], {}
             for rel, size, mtime in listing[rig.name]:
                 name = rel.rsplit("/", 1)[-1]
                 night = night_date(name, mtime)
-                if frame_kind(rel) == "light":
-                    target = target_for(rel)
+                if dev.kind(rel) == "light":
+                    target = dev.target(rel)
                     nights.setdefault(night, set()).add(target)
                     folder = dest_rel(cfg.folder_layout, target, rig.scope_or_name, night, rig.name,
-                                      filter_for(name))
+                                      dev.filter(rel))
                     lights.append((rel, size, target, folder))
             if cfg.copy.flats:
                 for rel, size, mtime in listing[rig.name]:
-                    kind = frame_kind(rel)
-                    if kind == "light":
+                    kind = dev.kind(rel)
+                    if kind not in ("flat", "darkflat"):
                         continue
                     name = rel.rsplit("/", 1)[-1]
                     night = night_date(name, mtime)
                     for folder in flats_folders(cfg.folder_layout, kind, nights.get(night, ()),
-                                                rig.scope_or_name, night, rig.name, filter_for(name)):
+                                                rig.scope_or_name, night, rig.name, dev.filter(rel)):
                         flats.append((rel, size, "flats", folder))
             for rel, size, target, folder in lights + flats:
                 destdir = os.path.join(root, *folder.split("/"))
@@ -323,7 +326,7 @@ class Run:
                 elif rr.state == "skipped":
                     lines.append(f"{rr.name}: skipped ({rr.note})")
                 else:
-                    lines.append(f"{rr.name}: {rr.frames} light frames on the ASIAIR"
+                    lines.append(f"{rr.name}: {rr.frames} light frames there"
                                  + (f", {rr.flats} flats" + ("" if cfg.copy.flats else " (not copied: flats are off)")
                                     if rr.flats else ""))
             new = sum(p.new for p in res.plan)
@@ -405,7 +408,7 @@ class Run:
         else:
             lines.append("All files checked.")
         if free_parts:
-            lines.append("ASIAIR free space: " + ", ".join(free_parts))
+            lines.append("Free space on the rigs: " + ", ".join(free_parts))
         if problem:
             self._finish("partial", "Frame download needs a look", lines)
         self._finish("ok", "Frames downloaded" if res.copied else "Frame download: no new frames", lines)

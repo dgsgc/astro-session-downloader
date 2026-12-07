@@ -61,14 +61,16 @@ host = "127.0.0.1"        # "0.0.0.0": open the page from other computers on you
 port = 8090
 changes_from_lan = false  # true: other computers can change settings and start downloads too
 
-# One [[rig]] block per ASIAIR.
+# One [[rig]] block per ASIAIR or other device.
 [[rig]]
+device = "asiair"         # asiair, or (test versions) seestar, ekos (StellarMate, Astroberry), stellavita, other
 name = "ASIAIR Plus"
 scope = "redcat51"        # short telescope name, used for {scope}
 host = "192.168.1.50"     # its address (ASIAIR app, or your router's device list); asiair.local can work too
 share = "EMMC Images"     # the ASIAIR's built-in storage; the settings page's "Find shares" lists them
 username = ""             # empty = guest, the ASIAIR default
 password = ""
+folder = ""               # only read this folder inside the share (empty = all of it), e.g. "MyWorks"
 path = ""                 # advanced: read from this folder instead (a share this computer already mounted)
 enabled = true
 

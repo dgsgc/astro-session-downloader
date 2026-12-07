@@ -1,4 +1,4 @@
-"""Reading frames from an ASIAIR.
+"""Reading frames from an ASIAIR (or another device: see devices.py, which decides which files count).
 
 Two kinds of source, with the same few methods:
   SmbSource     talks to the ASIAIR's network share directly (SMB, the same as Windows file
@@ -15,7 +15,7 @@ import socket
 from typing import BinaryIO, Iterator, List, Optional, Tuple
 
 from .config import Rig
-from .frames import frame_kind
+from . import devices
 
 SMB_PORT = 445
 
@@ -44,11 +44,13 @@ def host_online(host: str, timeout: float = 3.0) -> bool:
 
 
 class FolderSource:
-    def __init__(self, root: str):
-        self.root = root
-        self.label = root
+    def __init__(self, root: str, device: str = "asiair", folder: str = ""):
+        self.root = os.path.join(root, *folder.split("/")) if folder else root
+        self.label = self.root
+        self.kind = devices.get(device).kind
 
-    def walk(self) -> Iterator[Entry]:
+    def walk(self, keep=None) -> Iterator[Entry]:
+        keep = keep or self.kind
         for dirpath, dirnames, filenames in os.walk(self.root):
             dirnames[:] = [d for d in dirnames if not d.startswith(".")]
             for fn in filenames:
@@ -56,7 +58,7 @@ class FolderSource:
                     continue
                 full = os.path.join(dirpath, fn)
                 rel = os.path.relpath(full, self.root).replace(os.sep, "/")
-                if not frame_kind(rel):
+                if not keep(rel):
                     continue
                 try:
                     st = os.stat(full)
@@ -91,8 +93,9 @@ class SmbSource:
             raise OpenFailed("the smbprotocol package isn't installed (pip install smbprotocol)")
         self._smb = smbclient
         self.host, self.share = rig.host, rig.share
-        self.root = f"\\\\{rig.host}\\{rig.share}"
-        self.label = f"//{rig.host}/{rig.share}"
+        self.root = f"\\\\{rig.host}\\{rig.share}" + ("\\" + rig.folder.replace("/", "\\") if rig.folder else "")
+        self.label = f"//{rig.host}/{rig.share}" + (f"/{rig.folder}" if rig.folder else "")
+        self.kind = devices.get(rig.device).kind
         user = rig.username or "guest"
         try:
             # A guest session has no signing key, so SMB 3's check of the negotiated dialect
@@ -116,7 +119,8 @@ class SmbSource:
     def _path(self, rel: str) -> str:
         return self.root + "\\" + rel.replace("/", "\\")
 
-    def walk(self) -> Iterator[Entry]:
+    def walk(self, keep=None) -> Iterator[Entry]:
+        keep = keep or self.kind
         stack = [""]
         while stack:
             rel_dir = stack.pop()
@@ -127,7 +131,7 @@ class SmbSource:
                 rel = f"{rel_dir}/{e.name}" if rel_dir else e.name
                 if e.is_dir():
                     stack.append(rel)
-                elif frame_kind(rel):
+                elif keep(rel):
                     st = e.stat()
                     yield rel, st.st_size, st.st_mtime
 
@@ -154,12 +158,47 @@ class SmbSource:
             pass
 
 
+def listing(rig: Rig, limit: int = 20000) -> str:
+    """Every file on the device (names, sizes and dates only; nothing is read from inside a file),
+    with what each device type would make of it: for "Send a folder listing", so the frame rules
+    for a device can be checked against a real one."""
+    import datetime as _dt
+    src = open_source(rig)
+    try:
+        rows = []
+        for rel, size, mtime in src.walk(keep=lambda rel: True):
+            rows.append((rel, size, mtime))
+            if len(rows) >= limit:
+                break
+    finally:
+        src.close()
+    rows.sort()
+    from . import __version__
+    out = [f"Astro Session Downloader {__version__}: folder listing of {src.label}",
+           f"Device type set: {rig.device}. Files: {len(rows)}" + (" (stopped at the limit)" if len(rows) >= limit else ""),
+           "Columns: size, date, path; then, for frames, what each device type makes of it (kind target filter).",
+           ""]
+    for rel, size, mtime in rows:
+        when = _dt.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
+        line = f"{size:>12} {when}  {rel}"
+        if rel.lower().endswith((".fit", ".fits")):
+            seen = []
+            for key, dev in devices.DEVICES.items():
+                k = dev.kind(rel)
+                seen.append(f"{key}={k + ':' + dev.target(rel) + (':' + dev.filter(rel) if dev.filter(rel) else '') if k else '-'}")
+            line += "    [" + " ".join(seen) + "]"
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
 def _smb_reason(e: Exception) -> str:
     text = str(e) or e.__class__.__name__
+    if "OBJECT_NAME_NOT_FOUND" in text or "OBJECT_PATH_NOT_FOUND" in text:
+        return "no folder with that name in the share (check the folder under More)"
     if "BAD_NETWORK_NAME" in text:
         return "no share with that name (use Find shares)"
     if "LOGON_FAILURE" in text or "ACCESS_DENIED" in text:
-        return "the ASIAIR refused the login"
+        return "it refused the login (check the username and password)"
     return text.splitlines()[0][:200]
 
 
@@ -169,7 +208,7 @@ def open_source(rig: Rig):
         if not os.path.isdir(rig.path):
             # A mounted share disappears when the ASIAIR is off.
             raise Offline(f"folder not found: {rig.path}")
-        return FolderSource(rig.path)
+        return FolderSource(rig.path, rig.device, rig.folder)
     if not (rig.host and rig.share):
         raise NotConfigured("no address or share")
     if not host_online(rig.host):
@@ -177,18 +216,21 @@ def open_source(rig: Rig):
     return SmbSource(rig)
 
 
-def list_shares(host: str, username: str = "", password: str = "") -> List[str]:
-    """The disk shares an ASIAIR offers, for the settings page's "Find shares".
+def list_shares(host: str, username: str = "", password: str = "", device: str = "asiair") -> List[str]:
+    """The disk shares a device offers, for the settings page's "Find shares".
 
-    Asks the operating system's own tool first (smbutil on Mac, net view on Windows, smbclient
-    on Linux when installed), then falls back to trying the usual ASIAIR share names."""
+    For a guest share, asks the operating system's own tool first (smbutil on Mac, net view on
+    Windows, smbclient on Linux when installed). Then, and always with a login, tries the usual
+    share names for the device (logging in, but opening nothing)."""
     if not host_online(host):
         raise Offline(host)
-    for tool in (_shares_smbutil, _shares_netview, _shares_smbclient):
-        names = tool(host)
-        if names:
-            return names
-    return _shares_by_trying(host, username or "guest", password)
+    if not username:
+        for tool in (_shares_smbutil, _shares_netview, _shares_smbclient):
+            names = tool(host)
+            if names:
+                return names
+    names = list(devices.get(device).shares) + [n for n in CANDIDATE_SHARES if n not in devices.get(device).shares]
+    return _shares_by_trying(host, username or "guest", password, names)
 
 
 def _run(cmd: List[str]) -> Optional[str]:
@@ -247,11 +289,15 @@ def _shares_smbclient(host: str) -> List[str]:
     return parse_smbclient(out) if out else []
 
 
-def _shares_by_trying(host: str, user: str, password: str) -> List[str]:
+def _shares_by_trying(host: str, user: str, password: str, names: List[str]) -> List[str]:
     try:
         import smbclient
     except ImportError:
         raise OpenFailed("the smbprotocol package isn't installed (pip install smbprotocol)")
+    try:
+        smbclient.ClientConfig(require_secure_negotiate=user != "guest")    # see SmbSource
+    except TypeError:
+        pass
     try:
         try:
             smbclient.register_session(host, username=user, password=password, auth_protocol="ntlm",
@@ -261,12 +307,16 @@ def _shares_by_trying(host: str, user: str, password: str) -> List[str]:
     except Exception as e:
         raise OpenFailed(_smb_reason(e))
     found = []
-    for name in CANDIDATE_SHARES:
+    for name in names:
         try:
             smbclient.listdir(f"\\\\{host}\\{name}")
             found.append(name)
         except Exception:
             pass
+    try:
+        smbclient.delete_session(host)
+    except Exception:
+        pass
     return found
 
 

@@ -15,7 +15,7 @@ import time
 from typing import Callable, Optional
 
 from . import config as config_mod
-from . import early, engine, notify, updates
+from . import devices, early, engine, notify, updates
 from .planwatch import PlanWatch
 
 log = logging.getLogger(__name__)
@@ -206,7 +206,8 @@ class Service:
         ready = cfg is not None and not self.config_error and not cfg.problems()
         s = cfg.schedule if cfg else None
         listen = ready and s.enabled and s.early and s.plan_signal
-        self.planwatch.watch({r.name: r.host for r in cfg.rigs if r.enabled and r.host}
+        self.planwatch.watch({r.name: r.host for r in cfg.rigs
+                              if r.enabled and r.host and devices.get(r.device).plan_signal}
                              if listen else {})
         if not ready or self.running():
             return

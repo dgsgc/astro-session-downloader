@@ -19,7 +19,7 @@ from typing import Optional
 
 from . import __version__
 from . import config as config_mod
-from . import discover, engine, notify, sources
+from . import devices, discover, engine, notify, sources
 from .service import Service, due
 
 log = logging.getLogger(__name__)
@@ -88,6 +88,7 @@ class App:
             "due_now": due(cfg, last, _dt.datetime.now()) if not cfg.problems() else False,
             "tonight": svc.tonight(),
             "update": svc.updates.available if cfg.notify.check_updates else None,
+            "devices": [d.info() for d in devices.DEVICES.values()],
         }
 
     def save(self, body: dict) -> dict:
@@ -127,14 +128,42 @@ class App:
     def find_shares(self, body: dict) -> dict:
         host = str(body.get("host") or "").strip()
         if not host:
-            raise ValueError("Enter the ASIAIR's address first.")
+            raise ValueError("Enter the device's address first.")
+        password = body.get("password") or ""
+        if password == MASK:            # the page never sees a saved password: use the saved one
+            saved = next((r for r in (self.svc.cfg.rigs if self.svc.cfg else []) if r.host == host), None)
+            password = saved.password if saved else ""
         try:
-            names = sources.list_shares(host, body.get("username") or "", body.get("password") or "")
+            names = sources.list_shares(host, body.get("username") or "", password,
+                                        str(body.get("device") or "asiair"))
         except sources.Offline:
-            return {"ok": False, "error": f"Nothing answered at {host}. Is the ASIAIR on, and on the same network?"}
+            return {"ok": False, "error": f"Nothing answered at {host}. Is it on, and on the same network?"}
         except sources.OpenFailed as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "shares": names}
+
+    def listing(self, body: dict) -> dict:
+        """A text file of every file name on one saved rig, for checking a device's layout."""
+        cfg = self.svc.cfg
+        name = str(body.get("name") or "")
+        rig = next((r for r in (cfg.rigs if cfg else []) if r.name == name), None)
+        if rig is None:
+            raise ValueError("Save your settings first, then make the listing.")
+        try:
+            text = sources.listing(rig)
+        except (sources.NotConfigured, sources.Offline):
+            return {"ok": False, "error": f"{name} isn't answering. Is it on, and on the same network?"}
+        except sources.OpenFailed as e:
+            return {"ok": False, "error": str(e)}
+        except Exception as e:
+            return {"ok": False, "error": f"The listing broke off: {str(e)[:160]}"}
+        safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in name)
+        downloads = os.path.expanduser("~/Downloads")
+        where = downloads if os.path.isdir(downloads) else os.path.dirname(self.svc.config_path)
+        path = os.path.join(where, f"asd-listing-{safe}.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return {"ok": True, "path": path}
 
     def test_notify(self, body: dict) -> dict:
         n = config_mod.from_dict({"notify": body.get("notify") or {}}).notify
@@ -229,8 +258,10 @@ def make_handler(app: App):
                 elif path == "/api/stop":
                     app.svc.stop_run()
                     self._json(200, {"ok": True})
-                elif path == "/api/find-asiairs":
+                elif path in ("/api/find-devices", "/api/find-asiairs"):
                     self._json(200, discover.find())
+                elif path == "/api/listing":
+                    self._json(200, app.listing(body))
                 elif path == "/api/find-shares":
                     self._json(200, app.find_shares(body))
                 elif path == "/api/check-folder":

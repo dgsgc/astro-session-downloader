@@ -1,6 +1,6 @@
 # Astro Session Downloader
 
-**Last night's frames, copied off your ASIAIRs and checked, before you've had breakfast.** Once imaging is over (or every morning at a set time) it copies the new light frames, and flats if you like, from each ASIAIR on your network to your own drive, sorts them into a folder per target and night, checks every copy, and tells you what arrived: on your computer, and on your phone if you like.
+**Last night's frames, copied off your ASIAIRs and checked, before you've had breakfast.** Once imaging is over (or every morning at a set time) it copies the new light frames, and flats if you like, from each ASIAIR on your network to your own drive (a Seestar, StellarMate, Astroberry or StellaVita too: see [Other devices](#other-devices)), sorts them into a folder per target and night, checks every copy, and tells you what arrived: on your computer, and on your phone if you like.
 
 - **Set up in a web page:** add your ASIAIRs, pick a folder, done. "Find shares" finds the right storage on each ASIAIR, and "Check" shows exactly where each frame will go before anything is copied.
 - **Safe for your data:** it only ever reads from the ASIAIRs. Nothing on them is deleted, moved or changed, and nothing on your drive is ever overwritten.
@@ -46,11 +46,29 @@ Run it on a computer that's on, or wakes up, in the morning, on the same network
 On the settings page:
 
 1. **Where the frames go:** your download folder. If it's on an external drive, put the drive under **External drive** (the page suggests it), so nothing is downloaded while the drive is unplugged.
-2. **Your ASIAIRs:** click **Find ASIAIRs** (with the ASIAIRs switched on) and click each one it finds, or **Add one by hand** with the address from the ASIAIR app or your router. Give each a name and a short telescope name for the folders, and a fixed address in your router if you can. Click **Find shares** and pick the storage holding your images: usually **EMMC Images**.
+2. **Your devices:** click **Find devices** (with your ASIAIRs switched on) and click each one it finds, or **Add one by hand** with the address from the ASIAIR app or your router. For something other than an ASIAIR, pick it under **Device**. Give each a name and a short telescope name for the folders, and a fixed address in your router if you can. Click **Find shares** and pick the storage holding your images: usually **EMMC Images**.
    Tick **Also copy flats** if your plans take flats (ASIAIR autorun flats, for example).
 3. **When:** 08:00 by default. If the computer is off or asleep then, it catches up when it's back, until 18:00. **Start as soon as imaging is over** is on by default (see below); add your latitude and longitude (**Use this computer's location** fills them in) so it can also go by dawn.
 4. **Alerts:** on this computer, and optionally your phone (ntfy) or Discord. **Send a test alert** to check.
 5. **Save**, then **Check (copy nothing)** to see where everything would go, and **Download now** for the first run.
+
+## Other devices
+
+The ASIAIR is what the downloader was built and proven on. It can also read from other imaging computers that share their storage over the network (SMB, as Windows file sharing does). Pick the type under **Device**; each knows where that device keeps its frames and how it names them.
+
+| Device | What it copies | Notes |
+|---|---|---|
+| **ASIAIR** | Frames in Autorun and Plan's `Light` folders | Guest share **EMMC Images**. Early start can tell when the plan has ended. |
+| **Seestar** (S50, S30) *test version* | The single frames in `MyWorks/<target>_sub`, not the Seestar's stacked images | Turn on **Save each frame** in the Seestar app, and put the Seestar on your home Wi-Fi (station mode). Guest share **EMMC Images**. |
+| **StellarMate, Astroberry** (KStars/Ekos) *test version* | Ekos's `<target>/Light/<filter>/` folders, and `Flat` with **Also copy flats** | Needs the device's file-sharing username and password. **Find shares** tries the usual names. |
+| **StellaVita** (ToupTek) *test version* | Frames under `DCIM/ToupTek` in `Light` folders or a folder per target; not its live-stacking results | Needs its file-sharing username and password. The computer must be able to reach it on the network. |
+| **Other** *test version* | Every `.fit` and `.fits` frame, except darks, bias frames and stacked results | For any shared folder. The target is the folder a frame is in. |
+
+*Test version* means the rules come from each maker's documentation and users' reports, and pretend devices pass the tests, but nobody has run it against the real device yet. Please check the first download, and tell us how it went.
+
+Only ASIAIRs tell the downloader when their plan has ended, so with other devices an early start waits for dawn (set your location), and otherwise the morning download picks the frames up.
+
+**If frames are missed or land in the wrong folder:** under the device's **More**, **Make a folder listing** saves a text file (to your Downloads folder) of every file name on the device, with what the downloader makes of each one. It holds no pictures. Send it with your report on GitHub, and the rules can be fixed for everyone. **Only this folder in the share** limits a device to one folder, for example `MyWorks` on a Seestar.
 
 ## Every morning
 
@@ -76,7 +94,7 @@ On the settings page:
 
 **Does it upset imaging?** It only reads files, and waits until the ASIAIR has stopped saving frames. Through the night it lists each rig's frames every 5 minutes (a few seconds' work) and listens to its guiding events; it never sends the ASIAIR anything. Untick **Start as soon as imaging is over** if you'd rather nothing touched the ASIAIRs until morning.
 
-**How does Find ASIAIRs work?** ASIAIRs don't announce themselves, so it tries every address on your home network for an ASIAIR's guiding port (4400) and file sharing, together. It only opens and closes a connection: nothing is sent. It takes a few seconds, and finds only ASIAIRs that are on and joined to your home Wi-Fi.
+**How does Find devices work?** ASIAIRs don't announce themselves, so it tries every address on your home network for file sharing, then for an ASIAIR's guiding port (4400) or a Seestar's (4700), and asks your router for each one's name (which is how it knows a StellarMate, Astroberry or StellaVita). It only opens and closes connections: nothing is sent. It takes a few seconds, and finds only devices that are on and joined to your home Wi-Fi. Check the device type of each one it adds.
 
 **How do I hear about new versions?** Once a day the app asks GitHub for the latest version number (nothing about you is sent). When there's a newer one, the page and the menu say so, with a link to download it; install it over the old one and your settings are kept. Turn it off under **Alerts**.
 
@@ -86,7 +104,7 @@ On the settings page:
 
 ## How it works
 
-1. **Connect.** Each ASIAIR shares its storage over SMB (Windows file sharing). The app talks to it directly with the [smbprotocol](https://github.com/jborean93/smbprotocol) package, as a guest, opening files for reading only. Nothing is mounted, so it works the same on every system and needs no admin rights. An ASIAIR that doesn't answer counts as switched off.
+1. **Connect.** Each ASIAIR shares its storage over SMB (Windows file sharing), and so do the other devices. The app talks to it directly with the [smbprotocol](https://github.com/jborean93/smbprotocol) package, as a guest (or with the device's login), opening files for reading only. Nothing is mounted, so it works the same on every system and needs no admin rights. An ASIAIR that doesn't answer counts as switched off.
 2. **Wait for the last frame.** It lists the frames and their sizes, and waits until that list hasn't changed for 10 minutes (only a minute after an early start, which has already seen them go quiet).
 3. **Plan.** It works out each frame's target and night, skips frames already on your drive, and checks there's enough free space, leaving at least 20 GB.
 4. **Copy and check.** Each frame is read once: the data goes to a temporary file while a SHA-256 checksum is worked out from the same bytes. The temporary file is then read back from your drive and checksummed again. Only if both match and the size is right is it renamed into place, never replacing an existing file. The file's date is kept.
@@ -104,7 +122,9 @@ The tests build fake ASIAIR folders (and, on a Mac, a temporary exFAT disk) and 
 |---|---|
 | `asd/engine.py` | One download run: connect, wait, plan, copy, report |
 | `asd/copier.py` | Copying one frame with checksums, never overwriting |
-| `asd/frames.py` | Which files are light frames; target, night and folder names |
+| `asd/frames.py` | Which files are light frames on an ASIAIR; target, night and folder names |
+| `asd/devices.py` | The other devices: which files are frames, and their target and filter |
+| `asd/discover.py` | Find devices |
 | `asd/sources.py` | Reading an ASIAIR's share (smbprotocol), or a folder |
 | `asd/service.py` | The daily schedule and catch-up |
 | `asd/web.py`, `asd/web_static/` | The settings page |
