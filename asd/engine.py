@@ -166,6 +166,8 @@ class Run:
         return self.res
 
     def _finish(self, result: str, title: str, lines: List[str]):
+        if self.check:              # "Check: nothing to download", "Check failed"
+            title = title.replace("Frame download", "Check", 1)
         self.res.result, self.res.title, self.res.lines = result, title, lines
         for l in lines:
             self.info(f"Summary: {l}")

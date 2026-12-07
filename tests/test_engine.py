@@ -194,6 +194,7 @@ class Problems(Base):
         res = self.run_dl(cfg)
         self.assertEqual((res.result, res.copied), ("idle", 0))
         self.assertEqual(res.title, "Frame download: nothing to download")
+        self.assertEqual(self.run_dl(cfg, check=True).title, "Check: nothing to download")
 
     def test_rig_still_writing(self):
         cfg = self.cfg(wait={"quiet_minutes": 5, "timeout_minutes": 0})
