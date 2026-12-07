@@ -235,23 +235,7 @@ class Generic(Device):
         return safe_name(m.group(1)) if m else "Unknown"
 
 
-class StellaVita(Generic):
-    """ToupTek StellaVita. Its app saves under DCIM/ToupTek/ (image/ or sequence/), and capture
-    plans as <plan>/<target or panel>/Light/. Live-stacking results (LS_...) aren't copied. The
-    file names aren't documented, so this goes by folders first."""
-    key, label, share = "stellavita", "StellaVita", ""
-    shares = ["Internal Storage", "internal", "storage", "DCIM", "share", "sdcard", "USB"]
-    guest = False
-    hint = ("Use Find shares, and the username and password from the StellaVita's guide. The computer "
-            "must be able to reach it: on your home network, or on the StellaVita's own Wi-Fi.")
-
-    def kind(self, rel):
-        if any(p.lower() in ("live stacking", "livestacking", "video", "videos") for p in rel.split("/")[:-1]):
-            return None
-        return super().kind(rel)
-
-
-DEVICES: Dict[str, Device] = {d.key: d for d in (Asiair(), Seestar(), Ekos(), StellaVita(), Generic())}
+DEVICES: Dict[str, Device] = {d.key: d for d in (Asiair(), Seestar(), Ekos(), Generic())}
 
 
 def get(key: str) -> Device:

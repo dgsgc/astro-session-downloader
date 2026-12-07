@@ -61,7 +61,6 @@ The ASIAIR is what the downloader was built and proven on. It can also read from
 | **ASIAIR** | Frames in Autorun and Plan's `Light` folders | Guest share **EMMC Images**. Early start can tell when the plan has ended. |
 | **Seestar** (S50, S30) *test version* | The single frames in `MyWorks/<target>_sub`, not the Seestar's stacked images | Turn on **Save each frame** in the Seestar app, and put the Seestar on your home Wi-Fi (station mode). Guest share **EMMC Images**. |
 | **StellarMate, Astroberry** (KStars/Ekos) *test version* | Ekos's `<target>/Light/<filter>/` folders, and `Flat` with **Also copy flats** | Needs the device's file-sharing username and password. **Find shares** tries the usual names. |
-| **StellaVita** (ToupTek) *test version* | Frames under `DCIM/ToupTek` in `Light` folders or a folder per target; not its live-stacking results | Needs its file-sharing username and password. The computer must be able to reach it on the network. |
 | **Other** *test version* | Every `.fit` and `.fits` frame, except darks, bias frames and stacked results | For any shared folder. The target is the folder a frame is in. |
 
 *Test version* means the rules come from each maker's documentation and users' reports, and pretend devices pass the tests, but nobody has run it against the real device yet. Please check the first download, and tell us how it went.

@@ -1,4 +1,4 @@
-"""Each device type's frame rules, and whole downloads from pretend Seestar, Ekos, StellaVita and
+"""Each device type's frame rules, and whole downloads from pretend Seestar, Ekos and
 "Other" folders. Never touches a real drive or device."""
 
 import datetime as _dt
@@ -58,14 +58,6 @@ class Rules(unittest.TestCase):
         # no folders at all: from the file name
         self.check("ekos", "M42_Light_OIII_60_secs_2026-12-06T22-15-05_001.fits", "light", "M42", "OIII")
 
-    def test_stellavita(self):
-        self.check("stellavita", "DCIM/ToupTek/sequence/M31_Mosaic/M31_1/Light/Light_M31_1_60s_20261206-221500.fit",
-                   "light", "M31_1")
-        self.check("stellavita", "DCIM/ToupTek/image/NGC 7000/NGC7000_0001.fits", "light", "NGC 7000")
-        self.check("stellavita", "DCIM/ToupTek/Live Stacking/LS_MasterLight_NGC5272_20260427_224246.fits", None)
-        self.check("stellavita", "DCIM/ToupTek/sequence/Dark/Dark_60s_0001.fit", None)
-        self.check("stellavita", "DCIM/ToupTek/sequence/M31/Flat/Flat_0001.fit", "flat")
-
     def test_other(self):
         self.check("other", "Comet C2026/frame_0001.fit", "light", "Comet C2026")
         self.check("other", "M33/2026-12-06/frame_0001.fit", "light", "M33")
@@ -106,8 +98,6 @@ class Downloads(unittest.TestCase):
         frame(r("smate", "Pictures", EKOS))
         frame(r("smate", "Pictures/M31/Flat/Ha/M31_Flat_Ha_1_secs_2026-12-07T07-00-00_001.fits"))
         frame(r("smate", "Pictures/M31/Dark/M31_Dark_300_secs_2026-12-07T07-00-00_001.fits"))
-        frame(r("sv", "DCIM/ToupTek/sequence/M31_Mosaic/M31_1/Light/Light_M31_1_60s_20261206-221500.fit"))
-        frame(r("sv", "DCIM/ToupTek/Live Stacking/LS_MasterLight_M31_20261206_224246.fits"))
         frame(r("pc", "Comet C2026/frame_0001.fit"))
         frame(r("pc", "Comet C2026/darks/dark_0001.fit"))
         self.cfg = config_mod.from_dict({
@@ -118,7 +108,6 @@ class Downloads(unittest.TestCase):
             "rig": [
                 {"name": "Seestar", "scope": "s50", "device": "seestar", "path": r("s50")},
                 {"name": "StellarMate", "scope": "rc8", "device": "ekos", "path": r("smate"), "folder": "Pictures"},
-                {"name": "StellaVita", "scope": "fra", "device": "stellavita", "path": r("sv")},
                 {"name": "PC", "scope": "c11", "device": "other", "path": r("pc")},
             ]})
 
@@ -136,10 +125,16 @@ class Downloads(unittest.TestCase):
         self.assertEqual([g for g in got if g not in comet], [
             "M 81_s50/2026-12-06/Light_M 81_10.0s_IRCUT_20261206-224521.fit",
             "M 81_s50/2026-12-06/Light_M 81_10.0s_IRCUT_20261207-011000.fit",
-            "M31_1_fra/2026-12-06/Light_M31_1_60s_20261206-221500.fit",
             "M31_rc8/2026-12-06/Flats/Ha/M31_Flat_Ha_1_secs_2026-12-07T07-00-00_001.fits",
             "M31_rc8/2026-12-06/M31_Light_Ha_300_secs_2026-12-06T22-15-05_001.fits",
         ])
+
+    def test_old_stellavita_setting_becomes_other(self):
+        # StellaVita was dropped in 1.0.1; a saved rig with it still loads, as "Other"
+        cfg = config_mod.from_dict({"download_root": self.wip,
+                                    "rig": [{"name": "SV", "host": "h", "device": "stellavita"}]})
+        self.assertEqual(cfg.rigs[0].device, "other")
+        self.assertNotIn("stellavita", devices.keys())
 
     def test_listing(self):
         rig = self.cfg.rigs[0]

@@ -20,9 +20,9 @@ class TestDiscover(unittest.TestCase):
 
     def test_known_by_name(self):
         j = self.find({("10.0.0.5", 445), ("10.0.0.6", 445), ("10.0.0.9", 445)},
-                      {"10.0.0.5": "stellarmate", "10.0.0.6": "StellaVita-1234", "10.0.0.9": "nas"})
+                      {"10.0.0.5": "stellarmate", "10.0.0.6": "Android-1234", "10.0.0.9": "nas"})
         self.assertEqual([(d["host"], d["device"]) for d in j["found"]],
-                         [("10.0.0.5", "ekos"), ("10.0.0.6", "stellavita")])
+                         [("10.0.0.5", "ekos")])
 
     def test_guiding_port_without_sharing_is_not_listed(self):
         self.assertEqual(self.find({("10.0.0.7", 4400)})["found"], [])

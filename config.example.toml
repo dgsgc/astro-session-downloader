@@ -63,7 +63,7 @@ changes_from_lan = false  # true: other computers can change settings and start 
 
 # One [[rig]] block per ASIAIR or other device.
 [[rig]]
-device = "asiair"         # asiair, or (test versions) seestar, ekos (StellarMate, Astroberry), stellavita, other
+device = "asiair"         # asiair, or (test versions) seestar, ekos (StellarMate, Astroberry), other
 name = "ASIAIR Plus"
 scope = "redcat51"        # short telescope name, used for {scope}
 host = "192.168.1.50"     # its address (ASIAIR app, or your router's device list); asiair.local can work too

@@ -3,8 +3,8 @@
 ASIAIRs don't announce themselves (and every one calls itself the same), so this looks for them:
 it tries every address on this computer's network (the usual home /24, 254 addresses) for file
 sharing (445), then, on the few that have it, for an ASIAIR's guiding port (4400) or the
-Seestar's control port (4700), and asks the router for the device's name (StellarMate,
-Astroberry and StellaVita are known by name). It only opens and closes connections: nothing is
+Seestar's control port (4700), and asks the router for the device's name (StellarMate and
+Astroberry are known by name). It only opens and closes connections: nothing is
 sent to any device and nothing on it changes. A few seconds in all.
 """
 
@@ -54,7 +54,6 @@ def name_of(host: str) -> str:
 
 _BY_NAME = [(re.compile(r"seestar|^s[35]0[-_]", re.I), "seestar"),
             (re.compile(r"stellarmate|astroberry|kstars|ekos", re.I), "ekos"),
-            (re.compile(r"stellavita|touptek", re.I), "stellavita"),
             (re.compile(r"asiair", re.I), "asiair")]
 
 

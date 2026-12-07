@@ -25,7 +25,7 @@ class Rig:
     password: str = ""
     path: str = ""              # read from this folder instead (a share the computer already mounted)
     enabled: bool = True
-    device: str = "asiair"      # asiair, seestar, ekos, stellavita or other (see devices.py)
+    device: str = "asiair"      # asiair, seestar, ekos or other (see devices.py)
     folder: str = ""            # only read this folder inside the share (empty = all of it)
 
     @property
@@ -142,6 +142,8 @@ def from_dict(raw: dict, path: str = "") -> Config:
     for r in cfg.rigs:
         if not r.name.strip():
             raise ConfigError("Every device needs a name.")
+        if r.device == "stellavita":        # removed in 1.0.1; its folders are plain FITS
+            r.device = "other"
         if r.device not in devices.DEVICES:
             raise ConfigError(f"{r.name}: unknown device '{r.device}' (use one of: {', '.join(devices.keys())})")
         r.folder = r.folder.strip().strip("/\\").replace("\\", "/")
