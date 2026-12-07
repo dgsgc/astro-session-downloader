@@ -3,6 +3,11 @@
 # (Intel/AMD and ARM, pushed to ghcr.io), then makes a draft release with the files and their
 # SHA-256 checksums. Check the draft, then publish it on GitHub.
 #
+# The Mac zips built here are ad-hoc signed (the Developer ID certificate isn't on GitHub).
+# Before publishing, build them signed and notarised on a Mac with the certificate
+# (SIGN_IDENTITY=… NOTARY_PROFILE=… mac/build.sh, see mac/build.sh), replace the two Mac zips in
+# the draft, and remake SHA256SUMS.txt.
+#
 # "Run workflow" on the Actions page builds the same files without releasing or pushing anything
 # (they're kept as the run's artifacts for a few days).
 name: Release
@@ -94,10 +99,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Only the apps: the Docker build also leaves a build-record artifact, which can't be
+      # downloaded this way and stopped the 1.0.0 release.
       - uses: actions/download-artifact@v4
         with:
+          name: mac
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
       - name: Draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
