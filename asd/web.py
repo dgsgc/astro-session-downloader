@@ -158,7 +158,7 @@ class App:
         except Exception as e:
             return {"ok": False, "error": f"The listing broke off: {str(e)[:160]}"}
         safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in name)
-        downloads = os.path.expanduser("~/Downloads")
+        downloads = os.path.join(os.path.expanduser("~"), "Downloads")
         where = downloads if os.path.isdir(downloads) else os.path.dirname(self.svc.config_path)
         path = os.path.join(where, f"asd-listing-{safe}.txt")
         with open(path, "w", encoding="utf-8") as f:

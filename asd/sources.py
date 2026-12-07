@@ -20,6 +20,33 @@ from . import devices
 SMB_PORT = 445
 
 
+_NTLM_PATCHED = False
+
+
+def _smbclient():
+    """The smbclient module, set up for this system.
+
+    On Windows, pyspnego hands NTLM to Windows' own SSPI, which refuses a guest login with no
+    password ("The credentials supplied to the package were not recognized"), so an ASIAIR's
+    share can't be opened. pyspnego's built-in NTLM, which Mac and Linux use anyway, works, so
+    use it there too. It's only ever this app's own logins to the devices."""
+    global _NTLM_PATCHED
+    import smbclient
+    if os.name == "nt" and not _NTLM_PATCHED:
+        import spnego
+        original = spnego.client
+
+        def client(*args, **kwargs):
+            if kwargs.get("protocol") == "ntlm":
+                kwargs["options"] = (kwargs.get("options") or spnego.NegotiateOptions.none) \
+                    | spnego.NegotiateOptions.use_ntlm
+            return original(*args, **kwargs)
+
+        spnego.client = client
+        _NTLM_PATCHED = True
+    return smbclient
+
+
 class NotConfigured(Exception):
     pass
 
@@ -88,7 +115,7 @@ class FolderSource:
 class SmbSource:
     def __init__(self, rig: Rig, timeout: float = 15):
         try:
-            import smbclient
+            smbclient = _smbclient()
         except ImportError:
             raise OpenFailed("the smbprotocol package isn't installed (pip install smbprotocol)")
         self._smb = smbclient
@@ -226,7 +253,7 @@ def list_shares(host: str, username: str = "", password: str = "", device: str =
         raise Offline(host)
     if not username:
         for tool in (_shares_smbutil, _shares_netview, _shares_smbclient):
-            names = tool(host)
+            names = [n for n in tool(host) if not n.endswith("$")]     # print$ and other system shares
             if names:
                 return names
     names = list(devices.get(device).shares) + [n for n in CANDIDATE_SHARES if n not in devices.get(device).shares]
@@ -291,7 +318,7 @@ def _shares_smbclient(host: str) -> List[str]:
 
 def _shares_by_trying(host: str, user: str, password: str, names: List[str]) -> List[str]:
     try:
-        import smbclient
+        smbclient = _smbclient()
     except ImportError:
         raise OpenFailed("the smbprotocol package isn't installed (pip install smbprotocol)")
     try:
