@@ -150,7 +150,11 @@ def from_dict(raw: dict, path: str = "") -> Config:
     cfg.download_root = os.path.expanduser(cfg.download_root)
     cfg.volume_path = os.path.expanduser(cfg.volume_path)
     for r in cfg.rigs:
-        r.path = os.path.expanduser(r.path)
+        r.path = os.path.expanduser(r.path.strip())
+        if r.path and not os.path.isabs(r.path):
+            raise ConfigError(f"{r.name}: \"Or read from a folder instead\" needs the full path of a share "
+                              "this computer has already mounted, like /Volumes/ASIAIR or Z:\\. "
+                              "Leave it empty to use the address and share.")
     return cfg
 
 

@@ -152,6 +152,10 @@ class App:
         try:
             text = sources.listing(rig)
         except (sources.NotConfigured, sources.Offline):
+            if rig.path:
+                return {"ok": False, "error": f"The folder {rig.path} isn't on this computer. Is the share "
+                                              "mounted? (Or empty \"Or read from a folder instead\" to use "
+                                              "the address and share.)"}
             return {"ok": False, "error": f"{name} isn't answering. Is it on, and on the same network?"}
         except sources.OpenFailed as e:
             return {"ok": False, "error": str(e)}

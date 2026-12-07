@@ -224,6 +224,10 @@ def _smb_reason(e: Exception) -> str:
         return "no folder with that name in the share (check the folder under More)"
     if "BAD_NETWORK_NAME" in text:
         return "no share with that name (use Find shares)"
+    if "authenticated as a guest" in text:
+        # Samba and many NAS boxes quietly turn a login they don't accept into a guest login
+        return ("it only let you in as a guest, which usually means the username or password is wrong "
+                "(or there's no account with that name)")
     if "LOGON_FAILURE" in text or "ACCESS_DENIED" in text:
         return "it refused the login (check the username and password)"
     return text.splitlines()[0][:200]

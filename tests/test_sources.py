@@ -46,6 +46,14 @@ class WindowsNtlm(unittest.TestCase):
         self.assertNotIn("options", self.calls[-1])
 
 
+class LoginMessages(unittest.TestCase):
+    def test_guest_fallback_explained(self):
+        # Samba turns a login it doesn't accept into a guest login; smbprotocol then refuses it
+        e = Exception("SMB encryption or signing was required but session was authenticated as a guest "
+                      "which does not support encryption or signing")
+        self.assertIn("username or password is wrong", sources._smb_reason(e))
+
+
 class FindShares(unittest.TestCase):
     def test_system_shares_left_out(self):
         # Windows' net view /all lists print$ as a Disk share on an ASIAIR

@@ -415,6 +415,16 @@ class ConfigFile(unittest.TestCase):
         with self.assertRaises(config_mod.ConfigError):
             config_mod.from_dict({"schedule": {"at": "8am"}})
 
+    def test_read_from_folder_needs_full_path(self):
+        # A friend typed the share's name here; the app then looked for a folder of that name
+        with self.assertRaises(config_mod.ConfigError) as e:
+            config_mod.from_dict({"rig": [{"name": "SV", "host": "h", "path": "astrostation"}]})
+        self.assertIn("full path", str(e.exception))
+        full = os.path.abspath(os.sep + "Volumes" + os.sep + "rig")
+        cfg = config_mod.from_dict({"rig": [{"name": "A", "path": " " + full + " "}]})
+        self.assertEqual(cfg.rigs[0].path, full)
+        self.assertEqual(config_mod.from_dict({"rig": [{"name": "A", "host": "h", "share": "s"}]}).rigs[0].path, "")
+
     def test_problems(self):
         self.assertEqual(len(config_mod.Config().problems()), 2)
 
