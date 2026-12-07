@@ -15,6 +15,13 @@
 # Signing: set SIGN_IDENTITY to a code-signing certificate in your keychain so macOS sees each new
 # build as the same app (the drive and network permissions survive updates). Without it the app
 # gets an ad-hoc signature, which works but macOS may ask again after each update.
+#
+# Notarisation (Apple Developer Program members): set SIGN_IDENTITY to your
+# "Developer ID Application: …" certificate and NOTARY_PROFILE to a notarytool keychain profile
+# (made once with: xcrun notarytool store-credentials <profile> --apple-id … --team-id …).
+# Each zip is then sent to Apple, the ticket stapled to the app and the zip made again, so
+# the app opens without the "unidentified developer" warning:
+#     SIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=<profile> mac/build.sh
 set -eu
 cd "$(dirname "$0")"
 here=$PWD
@@ -33,6 +40,12 @@ app_version=$(<VERSION)
 asd_version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' $repo/asd/__init__.py)
 build_no=$(git -C $repo rev-list --count HEAD 2>/dev/null || echo 1)
 sign_id=${SIGN_IDENTITY:--}
+notary=${NOTARY_PROFILE:-}
+if [[ -n $notary && $sign_id != "Developer ID Application:"* ]]; then
+  echo "NOTARY_PROFILE needs SIGN_IDENTITY set to a \"Developer ID Application: …\" certificate"; exit 2
+fi
+# Apple's notary service needs a secure timestamp on every signature.
+ts=--timestamp=none; [[ $sign_id == "Developer ID Application:"* ]] && ts=--timestamp
 cache=$HOME/Library/Caches/astro-session-downloader-build
 mkdir -p $cache build
 echo "Astro Session Downloader $app_version (downloader $asd_version), signing with: ${sign_id/#-/ad-hoc signature}"
@@ -91,7 +104,7 @@ build_one() {
 
   echo "[$label] signing"
   xattr -cr "$app"
-  local opts=(--force --timestamp=none --sign "$sign_id")
+  local opts=(--force $ts --sign "$sign_id")
   [[ $sign_id != - ]] && opts+=(--options runtime)
   # Inner code first: every library and program in the Python, then the two programs, then the app.
   find "$res/python" -type f \( -name '*.so' -o -name '*.dylib' -o -perm -u+x \) -print0 |
@@ -108,6 +121,19 @@ build_one() {
   local zip="build/Astro-Session-Downloader-${label// /-}.zip"
   rm -f "$zip"
   ditto -c -k --keepParent "$app" "$zip"
+  if [[ -n $notary ]]; then
+    echo "[$label] notarising (sending the zip to Apple and waiting)"
+    xcrun notarytool submit "$zip" --keychain-profile "$notary" --wait --timeout 30m |
+      tee $work/notary.log
+    grep -q "status: Accepted" $work/notary.log || {
+      echo "[$label] notarisation failed; see: xcrun notarytool log <id> --keychain-profile $notary"; exit 1; }
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+    spctl --assess --type execute -vv "$app"
+    rm -rf "$out/Astro Session Downloader.app" "$zip"
+    ditto "$app" "$out/Astro Session Downloader.app"
+    ditto -c -k --keepParent "$app" "$zip"
+  fi
   echo "[$label] built $out/Astro Session Downloader.app and $zip ($(du -sh "$zip" | cut -f1))"
 }
 
