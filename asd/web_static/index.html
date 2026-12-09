@@ -173,13 +173,13 @@ code { font-size: 13px; }
   <p class="hint">If this computer is off or asleep at that time, the download runs when it's back, until the catch-up time. It waits until every rig's frames have stopped changing for <input type="number" id="quiet_minutes" min="0" step="1" style="width:64px;padding:3px 6px"> minutes, so a frame still being saved is never copied.</p>
   <label class="inline"><input type="checkbox" id="schedule_early"> Start as soon as imaging is over</label>
   <div id="early-opts">
-    <label class="inline"><input type="checkbox" id="schedule_plan_signal"> Listen to each ASIAIR's guiding for the end of its plan (other devices go by dawn)</label>
+    <label class="inline"><input type="checkbox" id="schedule_plan_signal"> Hear when each ASIAIR's plan ends, through Astro Rig Monitor's relay if one is running (otherwise dawn)</label>
     <div class="row">
       <div><label for="schedule_lat">Your latitude (for dawn)</label><input type="number" id="schedule_lat" step="any" min="-90" max="90" placeholder="51.48"></div>
       <div><label for="schedule_lon">Longitude (east +)</label><input type="number" id="schedule_lon" step="any" min="-180" max="180" placeholder="-0.01"></div>
     </div>
     <div class="buttons"><button type="button" id="btn-locate">Use this computer's location</button> <span class="msg" id="locate-msg"></span></div>
-    <p class="hint">During the night it looks at each rig's frames every few minutes. Once every rig that imaged has stopped saving frames and its plan has ended (the ASIAIR stops its guide camera when a plan finishes), or dawn has come, the download starts. A rig that's switched off doesn't hold the others up. The morning download still runs at the set time for anything later, and only alerts you if it copied something.</p>
+    <p class="hint">During the night it looks at each rig's frames every few minutes. Once every rig that imaged has stopped saving frames and dawn has come, the download starts. With Astro Rig Monitor's relay it can start sooner, when an ASIAIR's plan ends. It never connects to an ASIAIR's guiding itself, because an ASIAIR lets only two devices in and those belong to the ASIAIR app and the monitor. Without your location it waits for the morning time. A rig that's switched off doesn't hold the others up. The morning download still runs at the set time for anything later, and only alerts you if it copied something.</p>
     <div class="hint" id="tonight"></div>
   </div>
 </section>
@@ -317,7 +317,8 @@ function renderTonight(s) {
     if (r.last_change) bits.push(`last new frame seen ${hhmm(r.last_change)}`);
     if (r.plan) {
       if (r.plan.plan_ended) bits.push(`plan ended ${hhmm(r.plan.plan_ended)}`);
-      else if (r.plan.connected) bits.push(r.plan.guiding_seen ? `guiding (${hhmm(r.plan.guiding_seen)})` : "listening to its guiding");
+      else if (r.plan.connected) bits.push(r.plan.guiding_seen ? `guiding (${hhmm(r.plan.guiding_seen)})` : "listening to its guiding through the relay");
+      else if (r.plan.note) bits.push(r.plan.note);
     }
     out.push(`${esc(name)}: ${esc(bits.join(", "))}`);
   }

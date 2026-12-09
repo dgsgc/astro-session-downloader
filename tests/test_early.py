@@ -17,7 +17,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from asd import config as config_mod, early, frames, planwatch, service, sun  # noqa: E402
+from asd import config as config_mod, early, frames, planwatch, relay, service, sun  # noqa: E402
 from test_engine import CAVE_TARGET, Base, frame  # noqa: E402
 
 FLAT = "Flat_1.0ms_Bin1_533MM_gain100_20261112-180000_-10.0C_0001.fit"
@@ -115,13 +115,14 @@ class PlanEnd(unittest.TestCase):
         rw.on_event("LoopingExposures", 5)
         self.assertIsNone(rw.plan_ended, "running again")
 
-    def test_listens_to_a_fake_asiair(self):
-        fake = FakeGuiding()
-        pw = planwatch.PlanWatch()
+    def test_listens_through_the_relay(self):
+        fake = FakeGuiding()                     # stands in for the relay's port on the monitor
+        pw = planwatch.PlanWatch(relays=StubRelays({"10.0.0.7": ("127.0.0.1", fake.port)}))
         try:
-            with mock.patch.object(planwatch, "PORT", fake.port):
-                pw.watch({"mini": "127.0.0.1"})
+            if True:
+                pw.watch({"mini": "10.0.0.7"})
                 self.assertTrue(wait_for(lambda: pw.get("mini").connected and fake.clients))
+                self.assertEqual(pw.get("mini").via, f"127.0.0.1:{fake.port}")
                 fake.send("StartGuiding", "GuideStep", "GuidingDithered", "SettleDone")
                 fake.send("LoopingExposuresStopped")
                 self.assertTrue(wait_for(lambda: pw.get("mini").plan_ended))
@@ -133,13 +134,105 @@ class PlanEnd(unittest.TestCase):
             pw.stop()
             fake.close()
 
-    def test_nobody_there(self):
-        pw = planwatch.PlanWatch()
-        with mock.patch.object(planwatch, "PORT", 1), mock.patch.object(planwatch, "RECONNECT_S", 0.05):
-            pw.watch({"air": "127.0.0.1"})
-            time.sleep(0.3)
+    def test_no_relay_means_no_connection(self):
+        relays = StubRelays({})
+        pw = planwatch.PlanWatch(relays=relays)
+        with mock.patch.object(socket, "create_connection", side_effect=AssertionError("connected")):
+            pw.watch({"air": "10.0.0.8"})
+            self.assertTrue(wait_for(lambda: "no Astro Rig Monitor relay" in pw.get("air").note))
+            pw.stop()
+        self.assertFalse(pw.get("air") and pw.get("air").connected)
+
+    def test_relay_off(self):
+        relays = StubRelays({"10.0.0.8": ("127.0.0.1", 1)})
+        pw = planwatch.PlanWatch(relays=relays)
+        with mock.patch.object(planwatch, "NO_RELAY_S", 0.05):
+            pw.watch({"air": "10.0.0.8"})
+            self.assertTrue(wait_for(lambda: relays.forgot >= 2), "looks for the relay again")
             self.assertFalse(pw.get("air").connected)
             pw.stop()
+
+    def test_turned_away(self):
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(4)
+        def refuse():
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                c.sendall(b'{"Event":"Alert","Msg":"Exceed the maximum number of connections","Type":"error"}\r\n')
+                c.close()
+        threading.Thread(target=refuse, daemon=True).start()
+        pw = planwatch.PlanWatch(relays=StubRelays({"10.0.0.9": ("127.0.0.1", srv.getsockname()[1])}))
+        try:
+            with self.assertLogs("asd.planwatch", "INFO") as logs:
+                pw.watch({"air": "10.0.0.9"})
+                self.assertTrue(wait_for(lambda: "turned the relay away" in pw.get("air").note))
+                time.sleep(0.2)
+            self.assertFalse(pw.get("air").connected, "an alert isn't guiding")
+            self.assertEqual(sum("turned the relay away" in m for m in logs.output), 1, "logged once")
+            self.assertFalse([m for m in logs.output if "listening to" in m])
+        finally:
+            pw.stop()
+            srv.close()
+
+    def test_refusal_line(self):
+        self.assertTrue(planwatch.refused_by(b'{"Event":"Alert","Msg":"Exceed the maximum number of connections","Type":"error"}'))
+        self.assertFalse(planwatch.refused_by(b'{"Event":"Alert","Msg":"Star lost"}'))
+        self.assertFalse(planwatch.refused_by(b'not json'))
+
+
+class StubRelays:
+    """relay.Relays with a fixed answer."""
+
+    def __init__(self, table):
+        self.table, self.forgot = table, 0
+
+    def find(self, host):
+        return self.table.get(host)
+
+    def forget(self):
+        self.forgot += 1
+
+
+class Relay(unittest.TestCase):
+    def answer(self):
+        """An mDNS answer like the monitor's: PTR, SRV (port 8080), TXT relay=1."""
+        import struct
+        def name(n):
+            return b"".join(bytes([len(p)]) + p.encode() for p in n.split(".")) + b"\0"
+        inst = "Astro Rig Monitor._arm._tcp.local"
+        def rr(n, t, data):
+            return name(n) + struct.pack(">HHIH", t, 0x8001, 120, len(data)) + data
+        txt = b"".join(bytes([len(x)]) + x for x in (b"version=0.3.25", b"path=/", b"relay=1"))
+        body = (rr("_arm._tcp.local", 12, name(inst)) + rr(inst, 33, struct.pack(">3H", 0, 0, 8080) + name("mac.local"))
+                + rr(inst, 16, txt))
+        return struct.pack(">6H", 0, 0x8400, 0, 3, 0, 0) + body
+
+    def test_parse(self):
+        self.assertEqual(relay.parse(self.answer()), [(8080, {"version": "0.3.25", "path": "/", "relay": "1"})])
+        self.assertTrue(relay.query().endswith(b"\x00\x0c\x80\x01"))
+
+    def test_find(self):
+        t = [0.0]
+        calls = []
+        table = [{"rig": "sqa55", "asiair": "192.168.1.228", "4400": 14400, "4700": 14700},
+                 {"rig": "rc6", "asiair": "192.168.1.205", "4400": 14401, "4700": 14701}, "junk"]
+        def fetch(addr, port):
+            calls.append((addr, port))
+            return table if addr == "192.168.1.198" else []
+        r = relay.Relays(browse=lambda: [("192.168.1.198", 8080)], fetch=fetch, now=lambda: t[0])
+        self.assertEqual(r.find("192.168.1.205"), ("192.168.1.198", 14401))
+        self.assertIsNone(r.find("192.168.1.65"))
+        self.assertEqual(len(calls), 2, "the monitor found and this computer, once")
+        t[0] = relay.CACHE_S + 1
+        r.find("192.168.1.228")
+        self.assertEqual(len(calls), 4, "looks again after a while")
+        r.forget()
+        r.find("192.168.1.228")
+        self.assertEqual(len(calls), 6)
 
 
 class Dawn(unittest.TestCase):
@@ -183,6 +276,8 @@ class Decide(unittest.TestCase):
         self.assertTrue(go, why)
         stale = {"mini": self.at(1, 2).timestamp() - 86400}
         self.assertFalse(early.decide(c, rigs, stale, self.at(1, 20), "")[0], "last night's plan end")
+        go, why = early.decide(c, rigs, {}, self.at(1, 20), "", listening={"mini": False})
+        self.assertIn("mini: waiting for dawn (set your location)", why, "no relay: dawn")
 
     def test_every_active_rig_must_finish(self):
         c = cfg_for()
@@ -242,8 +337,9 @@ class EarlyRun(Base):
         cfg = self.cfg(schedule={"at": "08:00", "catchup_until": "18:00"}, wait={"quiet_minutes": 10, "timeout_minutes": 60})
         cfg.rigs[1].enabled = False
         cfg.rigs[0].host = "127.0.0.1"          # its guiding: the fake below
-        self.fake = FakeGuiding()
-        self.port = mock.patch.object(planwatch, "PORT", self.fake.port)
+        self.fake = FakeGuiding()                # the monitor's relay for that rig
+        self.port = mock.patch.object(relay.Relays, "find",
+                                      lambda r, host: ("127.0.0.1", self.fake.port) if host == "127.0.0.1" else None)
         self.port.start()
         config_mod.save(cfg, self.cfg_path)
         self.svc = service.Service(self.cfg_path, self.home)

@@ -5,9 +5,9 @@ same as the download's own wait step). The download starts early once every rig 
 tonight has finished:
 
 * its frames haven't changed for the quiet time (Wait.quiet_minutes), and
-* its plan has ended (the ASIAIR stopped its guide camera after guiding; see planwatch), or
-  dawn has come (needs your latitude and longitude). Other devices don't say when their plan
-  ends, so for them it's dawn.
+* its plan has ended (the ASIAIR stopped its guide camera after guiding, heard through Astro Rig
+  Monitor's relay; see planwatch), or dawn has come (needs your latitude and longitude). An
+  ASIAIR with no relay, and other devices, go by dawn.
 
 A rig that is switched off, or that hasn't saved anything tonight, doesn't hold the others up.
 Nothing happens early on a night nobody imaged. The morning download still runs at the set time
@@ -65,11 +65,13 @@ class RigNight:
 
 
 def decide(cfg: config_mod.Config, rigs: Dict[str, RigNight], plans: Dict[str, Optional[float]],
-           now: _dt.datetime, done_night: str) -> Tuple[bool, str]:
+           now: _dt.datetime, done_night: str,
+           listening: Optional[Dict[str, bool]] = None) -> Tuple[bool, str]:
     """Whether to start early now, and why (or why not, for the settings page).
 
     rigs: what each enabled rig did tonight. plans: when each rig's plan ended tonight (None if
     it hasn't, or isn't being listened to). done_night: the night an early start already covered.
+    listening: which rigs' guiding is being heard (None: every rig the settings allow).
     """
     s = cfg.schedule
     if not (s.enabled and s.early):
@@ -88,7 +90,8 @@ def decide(cfg: config_mod.Config, rigs: Dict[str, RigNight], plans: Dict[str, O
     dawn = has_location and sun.is_dawn(t, s.latitude, s.longitude, DAWN_LIMIT)
     quiet = cfg.wait.quiet_minutes * 60
     waiting = []
-    signal = {r.name: s.plan_signal and devices.get(r.device).plan_signal for r in cfg.rigs}
+    signal = {r.name: s.plan_signal and devices.get(r.device).plan_signal
+                      and (listening is None or bool(listening.get(r.name))) for r in cfg.rigs}
     for name, r in sorted(active.items()):
         if t - r.last_change < quiet:
             waiting.append(f"{name} is still saving frames")
@@ -100,7 +103,8 @@ def decide(cfg: config_mod.Config, rigs: Dict[str, RigNight], plans: Dict[str, O
             continue
         waiting.append(f"{name}: waiting for its plan to end"
                        + ("" if has_location else " (or set your location for dawn)")
-                       if signal.get(name, s.plan_signal) else
+                       if signal.get(name, s.plan_signal and (listening is None or bool(listening.get(name))))
+                       else
                        f"{name}: waiting for dawn" + ("" if has_location else " (set your location)"))
     if waiting:
         return False, "; ".join(waiting)

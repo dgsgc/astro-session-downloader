@@ -35,8 +35,9 @@ enabled = true
 at = "08:00"              # daily download time
 catchup_until = "18:00"   # if the computer was off or asleep at that time, run when it's back, until this time
 early = true              # start as soon as every rig that imaged tonight has finished (see the README)
-plan_signal = true        # listen to each ASIAIR's guiding (port 4400, listen only) for the end of its plan
-latitude = 51.48          # your site, for dawn: decimal degrees, north +. Leave both out to go by plans only
+plan_signal = true        # hear each ASIAIR's plan end through Astro Rig Monitor's relay, if one is running
+latitude = 51.48          # your site, for dawn: decimal degrees, north +. Without it, no early start
+                          # unless the relay reports every plan ending
 longitude = -0.01         # east +
 
 [wait]

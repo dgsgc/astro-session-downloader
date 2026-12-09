@@ -1,0 +1,168 @@
+"""Finding Astro Rig Monitor's ASIAIR relay, for hearing when a plan ends.
+
+An ASIAIR lets only two devices at a time onto its guiding and control ports (4400 and 4700),
+usually the ASIAIR app and Astro Rig Monitor; a third is told "Exceed the maximum number of
+connections" and turned away. So this app never connects to those ports itself overnight. When
+Astro Rig Monitor (0.3.25 or later) runs on the home network with its relay on, it passes each
+ASIAIR's guiding through its own place, and this app listens there instead.
+
+The monitor announces itself by Bonjour (_arm._tcp, with relay=1 in its TXT record) and lists its
+relays at GET /api/relay:
+    [{"rig": "sqa55", "asiair": "192.168.1.228", "4400": 14400, "4700": 14700}, ...]
+It only answers computers on the home network. Everything here is stdlib: a one-shot mDNS query
+and one small HTTP request, repeated every few minutes at most.
+"""
+
+import json
+import logging
+import socket
+import struct
+import threading
+import time
+import urllib.request
+from typing import Callable, Dict, List, Optional, Tuple
+
+log = logging.getLogger(__name__)
+
+SERVICE = "_arm._tcp.local"
+MDNS = ("224.0.0.251", 5353)
+BROWSE_S = 1.5
+HTTP_TIMEOUT_S = 3
+CACHE_S = 300
+LOCAL = ("127.0.0.1", 8080)        # the monitor's default web port, on this computer
+
+
+def _name(buf: bytes, i: int) -> Tuple[str, int]:
+    """A DNS name at buf[i], following compression pointers. Returns (name, index after it)."""
+    labels, end, hops = [], None, 0
+    while True:
+        n = buf[i]
+        if n & 0xC0 == 0xC0:
+            if end is None:
+                end = i + 2
+            i = ((n & 0x3F) << 8) | buf[i + 1]
+            hops += 1
+            if hops > 20:
+                raise ValueError("DNS name loop")
+            continue
+        if n == 0:
+            return ".".join(labels), (end if end is not None else i + 1)
+        labels.append(buf[i + 1:i + 1 + n].decode("utf-8", "replace"))
+        i += 1 + n
+
+
+def query() -> bytes:
+    """An mDNS question for the monitor's service, asking for a unicast answer."""
+    q = b"".join(bytes([len(p)]) + p.encode() for p in SERVICE.split(".")) + b"\0"
+    return struct.pack(">6H", 0, 0, 1, 0, 0, 0) + q + struct.pack(">2H", 12, 0x8001)
+
+
+def parse(buf: bytes) -> List[Tuple[int, Dict[str, str]]]:
+    """The (port, TXT) of each Astro Rig Monitor in one mDNS answer."""
+    _, _, qd, an, ns, ar = struct.unpack(">6H", buf[:12])
+    i = 12
+    for _ in range(qd):
+        _, i = _name(buf, i)
+        i += 4
+    srv: Dict[str, int] = {}
+    txt: Dict[str, Dict[str, str]] = {}
+    for _ in range(an + ns + ar):
+        name, i = _name(buf, i)
+        rtype, _, _, rdlen = struct.unpack(">HHIH", buf[i:i + 10])
+        i += 10
+        data = buf[i:i + rdlen]
+        if name.lower().endswith(SERVICE):
+            if rtype == 33 and len(data) >= 6:                     # SRV: priority, weight, port
+                srv[name.lower()] = struct.unpack(">H", data[4:6])[0]
+            elif rtype == 16:                                     # TXT
+                kv, j = {}, 0
+                while j < len(data):
+                    s = data[j + 1:j + 1 + data[j]].decode("utf-8", "replace")
+                    j += 1 + data[j]
+                    k, _, v = s.partition("=")
+                    kv[k] = v
+                txt[name.lower()] = kv
+        i += rdlen
+    return [(port, txt.get(name, {})) for name, port in srv.items()]
+
+
+def browse(timeout: float = BROWSE_S) -> List[Tuple[str, int]]:
+    """(address, web port) of each Astro Rig Monitor with a relay that answers within timeout."""
+    found = []
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+        s.settimeout(0.2)
+        s.sendto(query(), MDNS)
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                buf, (addr, _) = s.recvfrom(9000)
+            except socket.timeout:
+                continue
+            try:
+                answers = parse(buf)
+            except (ValueError, IndexError, struct.error):
+                continue
+            for port, kv in answers:
+                if kv.get("relay") == "1" and (addr, port) not in found:
+                    found.append((addr, port))
+    except OSError:
+        pass
+    finally:
+        s.close()
+    return found
+
+
+def fetch(addr: str, port: int) -> List[dict]:
+    """The monitor's relay list ([] if it has none or doesn't answer)."""
+    try:
+        with urllib.request.urlopen(f"http://{addr}:{port}/api/relay", timeout=HTTP_TIMEOUT_S) as r:
+            data = json.loads(r.read(100_000))
+    except (OSError, ValueError):
+        return []
+    return [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
+
+
+def _ipv4(host: str) -> str:
+    try:
+        return socket.gethostbyname(host)
+    except (OSError, UnicodeError):
+        return host
+
+
+class Relays:
+    """find(asiair host) -> (monitor address, relay port for 4400), or None. Looks again at most
+    every CACHE_S; browse and fetch are injectable for the tests."""
+
+    def __init__(self, browse: Callable = browse, fetch: Callable = fetch, now: Callable = time.time):
+        self.browse, self.fetch, self.now = browse, fetch, now
+        self._lock = threading.Lock()
+        self._at = None
+        self._map: Dict[str, Tuple[str, int]] = {}
+
+    def refresh(self):
+        found: Dict[str, Tuple[str, int]] = {}
+        monitors = self.browse() or []
+        if LOCAL not in monitors:
+            monitors.append(LOCAL)
+        for addr, port in monitors:
+            for d in self.fetch(addr, port):
+                if not isinstance(d, dict):
+                    continue
+                asiair, guide = d.get("asiair"), d.get("4400")
+                if isinstance(asiair, str) and isinstance(guide, int) and asiair not in found:
+                    found[asiair] = (addr, guide)
+        self._map = found
+
+    def find(self, host: str) -> Optional[Tuple[str, int]]:
+        with self._lock:
+            if self._at is None or self.now() - self._at >= CACHE_S:
+                self.refresh()
+                self._at = self.now()
+            return self._map.get(_ipv4(host)) or self._map.get(host)
+
+    def forget(self):
+        """Look again next time (after a relay refused or went away)."""
+        with self._lock:
+            self._at = None

@@ -228,11 +228,12 @@ class Service:
             return
         if self.nightwatch.due(now.timestamp()):
             self.nightwatch.look(cfg, now)
-            plans = {}
+            plans, listening = {}, {}
             for name in self.nightwatch.rigs:
                 pw = self.planwatch.get(name)
                 plans[name] = pw.plan_ended if pw else None
-            go, self.early_reason = early.decide(cfg, self.nightwatch.rigs, plans, now, done)
+                listening[name] = bool(pw and (pw.connected or pw.plan_ended))
+            go, self.early_reason = early.decide(cfg, self.nightwatch.rigs, plans, now, done, listening)
             if go:
                 log.info("early download starting: %s", self.early_reason)
                 self.start_run(early_run=True)
