@@ -15,6 +15,7 @@ This only listens: it never sends anything. It reconnects quietly whenever a rig
 or the link drops.
 """
 
+import collections
 import json
 import logging
 import socket
@@ -31,6 +32,13 @@ NO_RELAY_S = 300          # look for a relay again after this long
 REFUSED_S = 600           # after being turned away, try again after this long
 READ_TIMEOUT_S = 90       # no event for this long (ASIAIRs send one at least every few seconds
                           # while looping or guiding): reconnect
+LINKS = 2                 # an ASIAIR drops a client that never sends anything about 16 s after it
+STAGGER_S = 8             # connects (Astro Rig Monitor's notes). So, as the monitor does, each rig
+ROUTINE_S = 10            # gets two links half a cycle apart, one always listening; a drop after a
+                          # link lasted ROUTINE_S is that routine reset: reconnect at once, quietly.
+                          # Both links hear the same lines (each carries the rig's own timestamp),
+                          # and each line is used once.
+SEEN_LINES = 400
 
 GUIDING_EVENTS = {"StartGuiding", "GuideStep", "Resumed", "SettleDone", "GuidingDithered"}
 
@@ -45,6 +53,9 @@ class RigWatch:
         self.last_event: Optional[float] = None
         self.via = ""                                # the relay listened through ("" if none)
         self.note = ""                               # why it isn't listening, for the settings page
+        self.lock = threading.Lock()
+        self.heard_at = 0.0                          # last line on any link
+        self.seen: "collections.OrderedDict[bytes, None]" = collections.OrderedDict()
 
     def on_event(self, event: str, now: float):
         self.last_event = now
@@ -56,6 +67,16 @@ class RigWatch:
             if self.guiding_seen is not None:
                 self.plan_ended = now
 
+    def first_time(self, line: bytes) -> bool:
+        """True the first time a line arrives (the other link hears it too)."""
+        with self.lock:
+            if line in self.seen:
+                return False
+            self.seen[line] = None
+            while len(self.seen) > SEEN_LINES:
+                self.seen.popitem(last=False)
+            return True
+
     def to_dict(self) -> dict:
         return {"connected": self.connected, "guiding_seen": self.guiding_seen,
                 "plan_ended": self.plan_ended, "last_event": self.last_event,
@@ -63,33 +84,33 @@ class RigWatch:
 
 
 class PlanWatch:
-    """One listening thread per ASIAIR address. start() and stop() may be called repeatedly as
+    """LINKS listening threads per ASIAIR address. watch() and stop() may be called repeatedly as
     settings change."""
 
     def __init__(self, now: Callable[[], float] = time.time, relays: Optional[relay.Relays] = None):
         self.now = now
         self.relays = relays or relay.Relays()
         self.rigs: Dict[str, RigWatch] = {}
-        self._threads: Dict[str, threading.Thread] = {}
+        self._hosts: Dict[str, str] = {}
         self._stops: Dict[str, threading.Event] = {}
         self._lock = threading.Lock()
 
     def watch(self, hosts: Dict[str, str]):
         """hosts: rig name -> address. Starts listening to new ones and stops the rest."""
         with self._lock:
-            for name in list(self._threads):
-                if name not in hosts or self._threads[name].name != f"planwatch {name} {hosts[name]}":
+            for name in list(self._stops):
+                if hosts.get(name) != self._hosts.get(name):
                     self._stops.pop(name).set()
-                    self._threads.pop(name)
+                    self._hosts.pop(name, None)
             for name, host in hosts.items():
-                if name in self._threads or not host:
+                if name in self._stops or not host:
                     continue
                 rw = self.rigs.setdefault(name, RigWatch())
                 stop = threading.Event()
-                t = threading.Thread(target=self._listen, args=(host, rw, stop),
-                                     name=f"planwatch {name} {host}", daemon=True)
-                self._threads[name], self._stops[name] = t, stop
-                t.start()
+                self._stops[name], self._hosts[name] = stop, host
+                for i in range(LINKS):
+                    threading.Thread(target=self._listen, args=(host, rw, stop, i * STAGGER_S),
+                                     name=f"planwatch {name} {host} {i}", daemon=True).start()
             for name in list(self.rigs):
                 if name not in hosts:
                     del self.rigs[name]
@@ -101,12 +122,33 @@ class PlanWatch:
         return self.rigs.get(name)
 
     def _note(self, rw: RigWatch, host: str, note: str):
-        if note != rw.note:
-            if note:
-                log.info("%s: %s", host, note)
+        with rw.lock:
+            if note == rw.note:
+                return
             rw.note = note
+        if note:
+            log.info("%s: %s", host, note)
 
-    def _listen(self, host: str, rw: RigWatch, stop: threading.Event):
+    def _heard(self, rw: RigWatch, host: str):
+        with rw.lock:
+            rw.heard_at = self.now()
+            was, rw.connected = rw.connected, True
+        if not was:
+            self._note(rw, host, "")
+            log.info("listening to %s's guiding through Astro Rig Monitor (%s) for the end of its plan",
+                     host, rw.via)
+
+    def _lost(self, rw: RigWatch, host: str):
+        """A link closed without hearing anything: the rig is off, unless the other link still hears it."""
+        with rw.lock:
+            if not rw.connected or self.now() - rw.heard_at < 2 * STAGGER_S + 5:
+                return
+            rw.connected = False
+        log.info("stopped hearing %s's guiding (switched off?)", host)
+
+    def _listen(self, host: str, rw: RigWatch, stop: threading.Event, delay: float = 0):
+        if stop.wait(delay):
+            return
         while not stop.is_set():
             target = self.relays.find(host)
             if not target:
@@ -116,7 +158,7 @@ class PlanWatch:
                 stop.wait(NO_RELAY_S)
                 continue
             rw.via = f"{target[0]}:{target[1]}"
-            heard, refused = False, ""
+            heard, refused, opened = False, "", time.monotonic()
             try:
                 with socket.create_connection(target, timeout=5) as s:
                     s.settimeout(READ_TIMEOUT_S)
@@ -128,29 +170,34 @@ class PlanWatch:
                         buf += chunk
                         while b"\n" in buf:
                             line, buf = buf.split(b"\n", 1)
+                            line = line.strip()
+                            if not line:
+                                continue
                             if refused_by(line):
                                 refused = "the ASIAIR turned the relay away (too many devices connected)"
                                 break
-                            if not heard:
-                                heard, rw.connected = True, True
-                                self._note(rw, host, "")
-                                log.info("listening to %s's guiding through Astro Rig Monitor (%s) "
-                                         "for the end of its plan", host, rw.via)
-                            self._line(line, rw, host)
+                            heard = True
+                            self._heard(rw, host)
+                            if rw.first_time(line):
+                                self._line(line, rw, host)
                         if refused:
                             break
                         if len(buf) > 1_000_000:          # never a real event: drop it
                             buf = b""
             except (OSError, ValueError):
                 pass
-            if rw.connected:
-                log.info("stopped hearing %s's guiding (switched off?)", host)
-            rw.connected = False
+            if stop.is_set():
+                return
             if refused:
+                with rw.lock:
+                    rw.connected = False
                 self._note(rw, host, refused)
                 stop.wait(REFUSED_S)
+            elif heard and time.monotonic() - opened >= ROUTINE_S:
+                continue                                  # the ASIAIR's routine drop: straight back
             elif not heard:
                 # closed with nothing said: the rig is off, or the relay doesn't serve this computer
+                self._lost(rw, host)
                 self.relays.forget()
                 stop.wait(NO_RELAY_S)
             else:

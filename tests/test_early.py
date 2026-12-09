@@ -178,6 +178,49 @@ class PlanEnd(unittest.TestCase):
             pw.stop()
             srv.close()
 
+    def test_routine_drops(self):
+        """An ASIAIR drops every silent client after ~16 s: two staggered links, no gap, no noise."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(8)
+        clients = []
+        def serve():
+            n = 0
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                n += 1
+                c.sendall(b'{"Event":"Version","Timestamp":"%d"}\r\n' % n)
+                clients.append(c)
+                threading.Timer(0.4, c.close).start()     # the routine drop, sped up
+        threading.Thread(target=serve, daemon=True).start()
+        def send(*events):
+            line = b"".join(json.dumps({"Event": e, "Timestamp": time.time()}).encode() + b"\r\n" for e in events)
+            for c in list(clients):
+                try:
+                    c.sendall(line)
+                except OSError:
+                    pass
+        pw = planwatch.PlanWatch(relays=StubRelays({"10.0.0.5": ("127.0.0.1", srv.getsockname()[1])}))
+        try:
+            with mock.patch.object(planwatch, "ROUTINE_S", 0.3), mock.patch.object(planwatch, "STAGGER_S", 0.2), \
+                    self.assertLogs("asd.planwatch", "INFO") as logs:
+                pw.watch({"rc6": "10.0.0.5"})
+                self.assertTrue(wait_for(lambda: pw.get("rc6").connected))
+                time.sleep(1.5)                           # several drops on each link
+                self.assertTrue(pw.get("rc6").connected)
+                send("StartGuiding", "GuideStep")
+                send("LoopingExposuresStopped")
+                self.assertTrue(wait_for(lambda: pw.get("rc6").plan_ended))
+            self.assertEqual(sum("listening to" in m for m in logs.output), 1, logs.output)
+            self.assertFalse([m for m in logs.output if "stopped hearing" in m])
+            self.assertEqual(sum("plan finished" in m for m in logs.output), 1, "heard on both links, used once")
+        finally:
+            pw.stop()
+            srv.close()
+
     def test_refusal_line(self):
         self.assertTrue(planwatch.refused_by(b'{"Event":"Alert","Msg":"Exceed the maximum number of connections","Type":"error"}'))
         self.assertFalse(planwatch.refused_by(b'{"Event":"Alert","Msg":"Star lost"}'))
