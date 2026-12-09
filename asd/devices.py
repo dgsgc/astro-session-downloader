@@ -107,7 +107,7 @@ class Seestar(Asiair):
     Seestar's own stacked image, which isn't copied."""
     key, label, share = "seestar", "Seestar", "EMMC Images"
     plan_signal = tested = False
-    hint = ('Turn on "Save each frame" in the Seestar app, and put the Seestar on your home Wi-Fi '
+    hint = ('Turn on “Save each frame” in the Seestar app and put the Seestar on your home Wi-Fi '
             "(station mode). Its stacked images aren't copied, only the frames.")
     _FILTER = re.compile(r"_[0-9]+(?:\.[0-9]+)?m?s_([A-Za-z][A-Za-z0-9-]*)_20[0-9]{6}")
 

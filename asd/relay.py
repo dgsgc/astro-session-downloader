@@ -11,6 +11,12 @@ relays at GET /api/relay:
     [{"rig": "sqa55", "asiair": "192.168.1.228", "4400": 14400, "4700": 14700}, ...]
 It only answers computers on the home network. Everything here is stdlib: a one-shot mDNS query
 and one small HTTP request, repeated every few minutes at most.
+
+Bonjour answers don't always get through: Windows Firewall only lets Windows' own service receive
+them, and a Docker container on a bridge network never sees them. So when Bonjour finds nothing,
+this also tries the monitor's usual web port (8080) on every address of the home network, as
+Find devices does (a second or two, only opening connections), at most every SCAN_S, and
+remembers where it found one.
 """
 
 import json
@@ -29,7 +35,9 @@ MDNS = ("224.0.0.251", 5353)
 BROWSE_S = 1.5
 HTTP_TIMEOUT_S = 3
 CACHE_S = 300
-LOCAL = ("127.0.0.1", 8080)        # the monitor's default web port, on this computer
+SCAN_S = 3 * 3600                  # look round the network for a monitor at most this often
+WEB_PORT = 8080                    # the monitor's default web port
+LOCAL = ("127.0.0.1", WEB_PORT)    # on this computer
 
 
 def _name(buf: bytes, i: int) -> Tuple[str, int]:
@@ -124,6 +132,21 @@ def fetch(addr: str, port: int) -> List[dict]:
     return [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
 
 
+def scan(port: int = WEB_PORT) -> List[Tuple[str, int]]:
+    """(address, port) of each computer on the home network with that port open."""
+    from . import discover
+    me = discover.this_address()
+    if not me:
+        return []
+    import ipaddress
+    from concurrent.futures import ThreadPoolExecutor
+    net = ipaddress.ip_network(f"{me}/24", strict=False)
+    hosts = [str(h) for h in net.hosts() if str(h) != me]
+    with ThreadPoolExecutor(64) as pool:
+        open_ = pool.map(lambda h: discover.is_open(h, port), hosts)
+        return [(h, port) for h, ok in zip(hosts, open_) if ok]
+
+
 def _ipv4(host: str) -> str:
     try:
         return socket.gethostbyname(host)
@@ -133,26 +156,44 @@ def _ipv4(host: str) -> str:
 
 class Relays:
     """find(asiair host) -> (monitor address, relay port for 4400), or None. Looks again at most
-    every CACHE_S; browse and fetch are injectable for the tests."""
+    every CACHE_S; browse, scan and fetch are injectable for the tests."""
 
-    def __init__(self, browse: Callable = browse, fetch: Callable = fetch, now: Callable = time.time):
-        self.browse, self.fetch, self.now = browse, fetch, now
+    def __init__(self, browse: Callable = browse, fetch: Callable = fetch, now: Callable = time.time,
+                 scan: Callable = scan):
+        self.browse, self.fetch, self.now, self.scan = browse, fetch, now, scan
         self._lock = threading.Lock()
         self._at = None
+        self._scanned = None
+        self._known: List[Tuple[str, int]] = []      # monitors found before (kept between looks)
         self._map: Dict[str, Tuple[str, int]] = {}
 
-    def refresh(self):
-        found: Dict[str, Tuple[str, int]] = {}
-        monitors = self.browse() or []
-        if LOCAL not in monitors:
-            monitors.append(LOCAL)
+    def _ask(self, monitors, found) -> List[Tuple[str, int]]:
+        answered = []
         for addr, port in monitors:
             for d in self.fetch(addr, port):
                 if not isinstance(d, dict):
                     continue
                 asiair, guide = d.get("asiair"), d.get("4400")
-                if isinstance(asiair, str) and isinstance(guide, int) and asiair not in found:
-                    found[asiair] = (addr, guide)
+                if isinstance(asiair, str) and isinstance(guide, int):
+                    if (addr, port) not in answered:
+                        answered.append((addr, port))
+                    found.setdefault(asiair, (addr, guide))
+        return answered
+
+    def refresh(self):
+        found: Dict[str, Tuple[str, int]] = {}
+        monitors = list(self.browse() or [])
+        for m in self._known + [LOCAL]:
+            if m not in monitors:
+                monitors.append(m)
+        answered = self._ask(monitors, found)
+        if not answered and (self._scanned is None or self.now() - self._scanned >= SCAN_S):
+            self._scanned = self.now()
+            answered = self._ask([m for m in self.scan() if m not in monitors], found)
+            if answered:
+                log.info("found Astro Rig Monitor's relay at %s", ", ".join(f"{a}:{p}" for a, p in answered))
+        if answered:
+            self._known = [m for m in answered if m != LOCAL]
         self._map = found
 
     def find(self, host: str) -> Optional[Tuple[str, int]]:

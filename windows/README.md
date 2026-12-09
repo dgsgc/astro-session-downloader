@@ -1,6 +1,6 @@
 # Astro Session Downloader for Windows
 
-The downloader as an ordinary Windows app: run the installer, and set it up on its settings page. You don't need Python. It runs the same downloader as every other way of installing it, with the same settings file and page.
+The downloader as an ordinary Windows app: run the installer and set it up on its settings page. You don't need Python. It runs the same downloader as every other way of installing it, with the same settings file and page.
 
 It sits in the notification area (by the clock) and runs the daily download itself, so it starts when you log in. Quitting it stops the daily downloads until you start it again (Start menu → Astro Session Downloader). It keeps the PC awake only while a download is running.
 
@@ -8,7 +8,7 @@ Needs 64-bit Windows 10 or 11. **Not released yet.**
 
 ## Install
 
-1. **Download** `Astro-Session-Downloader-Setup.exe` and run it. It installs for you only, so it doesn't need an administrator. Windows may say it "protected your PC" because the installer isn't signed: choose **More info → Run anyway**.
+1. **Download** `Astro-Session-Downloader-Setup.exe` and run it. It installs for you only, so it doesn't need an administrator. Windows may say it “protected your PC” because the installer isn't signed: choose **More info → Run anyway**.
 2. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
 
 If Windows Firewall asks, the downloader only needs **Private networks**.

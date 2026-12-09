@@ -1,32 +1,32 @@
 # Astro Session Downloader
 
-**Last night's frames, copied off your ASIAIRs and checked, before you've had breakfast.** Once imaging is over (or every morning at a set time) it copies the new light frames, and flats if you like, from each ASIAIR on your network to your own drive (a Seestar, StellarMate or Astroberry too: see [Other devices](#other-devices)), sorts them into a folder per target and night, checks every copy, and tells you what arrived: on your computer, and on your phone if you like.
+**Last night's frames, copied off your ASIAIRs and checked, before you've had breakfast.** Once imaging is over (or every morning at a set time) it copies the new light frames, and flats if you like, from each ASIAIR on your network to your own drive (a Seestar, StellarMate or Astroberry too: see [Other devices](#other-devices)), sorts them into a folder per target and night, checks every copy and tells you what arrived: on your computer, and on your phone if you like.
 
-- **Set up in a web page:** add your ASIAIRs, pick a folder, done. "Find shares" finds the right storage on each ASIAIR, and "Check" shows exactly where each frame will go before anything is copied.
+- **Set up in a web page:** add your ASIAIRs, pick a folder, done. “Find shares” finds the right storage on each ASIAIR, and “Check” shows exactly where each frame will go before anything is copied.
 - **Safe for your data:** it only ever reads from the ASIAIRs. Nothing on them is deleted, moved or changed, and nothing on your drive is ever overwritten.
 - **Checked:** every frame is compared by checksum after copying. A Wi-Fi blip gets a retry, not a broken file.
 - **Waits for the last frame:** it starts once frames have stopped changing, so a frame still being saved is never copied half-finished.
 - **Tidy folders:** `M 31_redcat51/2026-11-12/`, with frames taken after midnight kept with the evening they belong to. Choose your own layout if you prefer, for example a folder per mosaic, panel, night and filter: `NGC 7000/NGC 7000_1-2/2026-11-12/OIII/`.
-- **Nights off are normal:** rigs switched off give a calm "nothing to download", not an error.
+- **Nights off are normal:** rigs switched off give a calm “nothing to download”, not an error.
 - **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord.
 - **Mac, Windows, Linux and Raspberry Pi.**
 
 Project page: https://astroimagingtools.com/astro-session-downloader/
 
-**Status: in development, not released.** The download logic has run every morning on an ASIAIR mini and a ZWO ASI2600MC Air since November 2026 (as Mac scripts). This app version passes its tests on macOS and Windows, but hasn't yet been tried against a real ASIAIR.
+**Status: released,** first in December 2026. The download logic has copied the frames off an ASIAIR mini and a ZWO ASI2600MC Air every morning since November 2026, first as Mac scripts and now as this app. It's tested on macOS, Windows and Docker. Devices other than ASIAIRs are test versions (see [Other devices](#other-devices)).
 
 ## Install
 
-Downloads are on the [releases page](https://github.com/dgsgc/astro-session-downloader/releases/latest) (from the first release):
+Downloads are on the [releases page](https://github.com/dgsgc/astro-session-downloader/releases/latest):
 
 | System | Download | Guide |
 |---|---|---|
 | Mac (macOS 13 or later) | `Astro-Session-Downloader-Apple-Silicon.zip` or `…-Intel.zip` | [mac/README.md](mac/README.md) |
 | Windows 10 or 11 (64-bit) | `Astro-Session-Downloader-Setup.exe` | [windows/README.md](windows/README.md) |
-| NAS that runs Docker (Synology "+" models, QNAP, Unraid, TrueNAS SCALE, and more) | `ghcr.io/dgsgc/astro-session-downloader` | [docker/README.md](docker/README.md) |
+| NAS that runs Docker (Synology “+” models, QNAP, Unraid, TrueNAS SCALE and more) | `ghcr.io/dgsgc/astro-session-downloader` | [docker/README.md](docker/README.md) |
 | Linux, Raspberry Pi | the source code (zip) | below |
 
-The Mac and Windows apps have Python and everything else inside. They aren't signed by Apple or Microsoft yet, so the first time you open them your computer warns you: the guides say how to open them anyway.
+The Mac and Windows apps have Python and everything else inside. The Mac app is signed and notarised by Apple. The Windows installer isn't signed yet, so Windows may warn you the first time: the Windows guide says how to run it anyway.
 
 **Linux and Raspberry Pi** (Raspberry Pi OS Bookworm or newer, or any Linux with Python 3.11 or later and systemd): download the source code and run `tools/install_service_linux.sh` from its folder, as your normal user. It installs the Python packages in a private environment (`.venv`, so nothing system-wide; on Raspberry Pi OS, Debian and Ubuntu it first adds Python's `python3-venv` package if it's missing, which may ask for your password), starts the downloader now and at every boot, and asks whether you want to set it up from other computers on your network: say yes on a Pi without a screen, then open `http://<the Pi's name>.local:8090` from your phone or computer. `tools/install_service_linux.sh --remove` takes it off again.
 
@@ -76,8 +76,8 @@ Only ASIAIRs tell the downloader when their plan has ended, so with other device
 | **Frames downloaded** | New frames copied and checked, with a count per rig and target. |
 | **No new frames** | The rigs were on but there was nothing new. |
 | **Nothing to download** | No ASIAIR answered. Normal after a night off. |
-| **Needs a look** | A frame wouldn't copy, a file name clashed, or a rig was still saving frames after an hour. The page's log says which. |
-| **Download failed** | It couldn't start: the drive isn't connected, isn't writable, or is too full. It tries again every hour until the catch-up time. |
+| **Needs a look** | A frame wouldn't copy, a file name clashed or a rig was still saving frames after an hour. The page's log says which. |
+| **Download failed** | It couldn't start: the drive isn't connected, isn't writable or is too full. It tries again every hour until the catch-up time. |
 
 **Starting early.** Through the night the app looks at each rig's frames every few minutes. Once every rig that imaged has stopped saving frames for the quiet time (10 minutes) and dawn has come, the download starts there and then. It needs your location for dawn (**When** → **Use this computer's location**); without it, the download waits for the morning time.
 
@@ -91,7 +91,7 @@ If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.2
 
 **How does it name the target folder?** From the folder the ASIAIR saved the frame in, or else from the file name (`Light_M 31_120.0s_...`). Characters some drives can't store, such as `:`, become `_`.
 
-**What if a file of the same name is already there?** Same size: skipped as already copied. Different size: both are left untouched and the alert says "needs a look".
+**What if a file of the same name is already there?** Same size: skipped as already copied. Different size: both are left untouched and the alert says “needs a look”.
 
 **Does it upset imaging?** It only reads files, and waits until the ASIAIR has stopped saving frames. Through the night it lists each rig's frames every 5 minutes (a few seconds' work) and, with Astro Rig Monitor's relay, listens to its guiding events. It never sends the ASIAIR anything and never takes one of the two places an ASIAIR keeps for the ASIAIR app. Untick **Start as soon as imaging is over** if you'd rather nothing touched the ASIAIRs until morning.
 
@@ -101,7 +101,7 @@ If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.2
 
 **Can I open the page from my phone?** Set `host = "0.0.0.0"` under `[web]` in the settings file to view it from other devices on your network. Changing settings still only works on the computer it runs on, unless you also set `changes_from_lan = true`.
 
-**Mac: "macOS blocked access" with an external drive.** When run from source in the background, macOS can silently refuse Python access to external drives. Add your Python to System Settings → Privacy & Security → Full Disk Access. The Mac app, when it's ready, asks for access properly instead.
+**Mac: “macOS blocked access” with an external drive.** When run from source in the background, macOS can silently refuse Python access to external drives. Add your Python to System Settings → Privacy & Security → Full Disk Access. The Mac app asks for access properly instead.
 
 ## How it works
 

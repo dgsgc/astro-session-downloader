@@ -1,17 +1,16 @@
 # Astro Session Downloader for Mac
 
-The downloader as an ordinary Mac app: download it, open it, and set it up on its settings page. You don't need Terminal or Python. It runs the same downloader as every other way of installing it, with the same settings file and page.
+The downloader as an ordinary Mac app: download it, open it and set it up on its settings page. You don't need Terminal or Python. It runs the same downloader as every other way of installing it, with the same settings file and page.
 
-It sits in the menu bar (a download arrow). The downloader runs in the background on its own: it starts when you log in, restarts if it stops, and keeps its daily schedule when the menu is quit. It keeps the Mac awake only while a download is running.
+It sits in the menu bar (a download arrow). The downloader runs in the background on its own: it starts when you log in, restarts if it stops and keeps its daily schedule when the menu is quit. It keeps the Mac awake only while a download is running.
 
 Needs macOS 13 Ventura or later. **Not released yet.**
 
 ## Install
 
 1. **Download** the zip for your Mac: Apple Silicon (M1 and later) or Intel. Not sure which? Apple menu → About This Mac.
-2. **Unzip it and drag Astro Session Downloader into Applications**, then open it.
-3. **The first time, macOS stops it**, because the app isn't notarised by Apple yet: it says it can't check the app for malicious software. Click **Done** (not Move to Bin), then open System Settings → **Privacy & Security**, scroll down to "Astro Session Downloader was blocked", click **Open Anyway** and confirm. You only do this once. (On macOS 14 and older you can instead right-click the app, choose **Open**, then **Open** again.)
-4. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
+2. **Unzip it and drag Astro Session Downloader into Applications**, then open it. It's signed and notarised by Apple, so it opens straight away.
+3. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
 
 When macOS asks, allow it:
 - **Background Items Added:** that's the downloader (System Settings → General → Login Items).

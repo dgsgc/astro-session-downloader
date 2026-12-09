@@ -12,7 +12,7 @@ processors, which covers almost every NAS sold in the last several years.
 
 | Works | Doesn't |
 |---|---|
-| Synology "+" models (DS224+, DS423+, DS923+ and so on), with Container Manager | Synology value and "j" models (DS223j, DS124 and similar): Synology doesn't offer Container Manager on most of them |
+| Synology “+” models (DS224+, DS423+, DS923+ and so on), with Container Manager | Synology value and “j” models (DS223j, DS124 and similar): Synology doesn't offer Container Manager on most of them |
 | QNAP, Intel and ARM models, with Container Station | Older NAS boxes with 32-bit ARM processors |
 | Asustor (Docker app), TerraMaster (TOS 5 or later) | TrueNAS CORE (no Docker; TrueNAS SCALE works) |
 | Unraid, TrueNAS SCALE, OpenMediaVault | WD My Cloud Home and similar boxes without containers |
@@ -45,7 +45,7 @@ from this folder: `docker build -t astro-session-downloader .`
      filling the container.
    - **Your devices:** use their IP addresses. Names ending in `.local` and the **Find devices**
      button don't work from inside a container unless it uses the host's network (below).
-   - **Alerts:** phone (ntfy) or Discord. "Alert on this computer" does nothing on a NAS.
+   - **Alerts:** phone (ntfy) or Discord. “Alert on this computer” does nothing on a NAS.
 
 With plain Docker instead of compose:
 
@@ -65,8 +65,12 @@ docker run -d --name astro-session-downloader --restart unless-stopped \
   start and no morning download until it's back (then it catches up until 18:00).
 - **Anyone on your home network can change its settings,** as with any NAS app. Don't forward port
   8090 through your router.
-- **Host network:** to use `.local` names for the ASIAIRs, replace `ports:` with `network_mode: host`
-  in compose.yaml (or `--network host` instead of `-p`). The page is then on port 8090 of the NAS
-  directly.
+- **Starting early:** set your location under **When**, and it starts at dawn once the frames have
+  gone quiet. If you also run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) with
+  its relay on, it can start as soon as each plan ends, but it only finds the monitor when the
+  container uses the host's network (below).
+- **Host network:** to use `.local` names for the ASIAIRs, **Find devices** and Astro Rig Monitor's
+  relay, replace `ports:` with `network_mode: host` in compose.yaml (or `--network host` instead of
+  `-p`). The page is then on port 8090 of the NAS directly.
 - **Updating:** the page says when a new version is out. Pull the new image and recreate the container. Settings and history stay in the
   settings folder.
