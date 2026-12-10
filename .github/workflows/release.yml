@@ -66,6 +66,26 @@ jobs:
           name: windows
           path: windows/build/*.exe
 
+  msix:
+    # The Windows app as an MSIX package, for the Microsoft Store. Signed here with a throwaway test certificate
+    # (the .cer comes with it) so it can be test-installed; the Store signs its own copy. Kept as the run's
+    # artifact only: it isn't attached to the release. Same as Astro Plan Sender's msix job.
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build the MSIX package
+        shell: pwsh
+        run: windows\build_msix.ps1 -TestSign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msix
+          path: |
+            windows/build/Astro-Session-Downloader.msix
+            windows/build/Astro-Session-Downloader-test.cer
+
   docker:
     needs: version
     runs-on: ubuntu-latest

@@ -51,7 +51,21 @@ def login_command() -> str:
     return f'"{PYTHONW}" -s -B -m asdwin.tray'
 
 
+# The Microsoft Store (MSIX) app starts at login through its package's startup task (AppxManifest.xml), which
+# Windows lets people turn off in Settings → Apps → Startup; a Run entry wouldn't reach the real registry.
+PACKAGE = config_mod.windows_package()
+STARTUP_TASK = "AstroSessionDownloader"
+TASK_KEY = (r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel"
+            rf"\SystemAppData\{PACKAGE}\{STARTUP_TASK}")
+
+
 def at_login() -> bool:
+    if PACKAGE:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, TASK_KEY) as k:
+                return winreg.QueryValueEx(k, "State")[0] in (2, 4)     # enabled, or enabled by policy
+        except OSError:
+            return True                                                 # not launched at login yet: Enabled="true"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
             winreg.QueryValueEx(k, NAME)
@@ -61,6 +75,9 @@ def at_login() -> bool:
 
 
 def set_at_login(on: bool):
+    if PACKAGE:
+        os.startfile("ms-settings:startupapps")         # only Windows' own setting can change a startup task
+        return
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on:
             winreg.SetValueEx(k, NAME, 0, winreg.REG_SZ, login_command())
@@ -190,7 +207,8 @@ def build_menu(t: Tray, quit_fn):
             Item("Open Settings Folder", do(t.open_data)),
             Item("Website and Help", lambda icon, item: webbrowser.open(WEBSITE)),
         )),
-        Item("Start at Login", lambda icon, item: set_at_login(not at_login()), checked=lambda _: at_login()),
+        Item("Start at Login…" if PACKAGE else "Start at Login", lambda icon, item: set_at_login(not at_login()),
+             checked=lambda _: at_login()),
         Menu.SEPARATOR,
         Item(f"About {NAME}", do(t.about)),
         Item("Quit (No Downloads Until It's Started Again)", lambda icon, item: quit_fn(icon)),
@@ -234,7 +252,7 @@ def main(argv=None):
                 "Is the downloader already running from somewhere else?")
         return 1
     log.info("%s %s (Windows app %s): settings page at http://localhost:%s", NAME, __version__, version(), web.port)
-    if first_run and not at_login():
+    if first_run and not PACKAGE and not at_login():
         try:
             set_at_login(True)
         except OSError:

@@ -211,9 +211,28 @@ def save(cfg: Config, path: str):
     os.replace(tmp, path)
 
 
+def windows_package() -> str:
+    """The package family name when running as the Microsoft Store (MSIX) app, else ""."""
+    if os.name != "nt":
+        return ""
+    import ctypes
+    n = ctypes.c_uint32(0)
+    k = ctypes.windll.kernel32
+    if k.GetCurrentPackageFamilyName(ctypes.byref(n), None) != 122:     # ERROR_INSUFFICIENT_BUFFER: packaged
+        return ""
+    buf = ctypes.create_unicode_buffer(n.value)
+    return buf.value if k.GetCurrentPackageFamilyName(ctypes.byref(n), buf) == 0 else ""
+
+
 def default_dir() -> str:
     """Where settings, state and logs live for this user."""
     if os.name == "nt":
+        pkg = windows_package()
+        if pkg and os.environ.get("LOCALAPPDATA"):
+            # The Store app's own folder. Windows would quietly redirect %APPDATA% writes there anyway;
+            # naming it means the page, the log and "Open Settings Folder" show where the files really are.
+            return os.path.join(os.environ["LOCALAPPDATA"], "Packages", pkg, "LocalCache", "Roaming",
+                                "Astro Session Downloader")
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
         return os.path.join(base, "Astro Session Downloader")
     if os.uname().sysname == "Darwin":

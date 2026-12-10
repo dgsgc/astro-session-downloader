@@ -93,7 +93,9 @@ class Service:
         self.lock = threading.Lock()
         self.nightwatch = early.NightWatch()
         self.planwatch = PlanWatch()
-        self.updates = updates.Checker(lambda: bool(self.cfg and self.cfg.notify.check_updates))
+        # The Microsoft Store app is updated by the Store, so it doesn't look on GitHub.
+        store = bool(config_mod.windows_package())
+        self.updates = updates.Checker(lambda: bool(self.cfg and self.cfg.notify.check_updates and not store))
         self.early_reason = ""
         self.clock = _dt.datetime.now       # injectable for the tests, with run_opts (the engine's sleep and now)
         self.run_opts: dict = {}
