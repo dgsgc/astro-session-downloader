@@ -61,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File windows\build_msix.ps1 -TestSign   # te
                                                                             # Local Machine → Trusted People first
 ```
 
-The Store's identity (Partner Center → Product identity) goes in `-Name`, `-Publisher` and `-PublisherDisplay`; until there's a Store account these are placeholders. How the packaged app differs from the installer's:
+The Store's identity (Partner Center → Product management → Product identity) is the default for `-Name`, `-Publisher` and `-PublisherDisplay`. With `-TestSign` it also keeps the unsigned `Astro-Session-Downloader-Store.msix`, which is the one to upload. How the packaged app differs from the installer's:
 
 - **Start at login** is a startup task in the package. Turn it off in Settings → Apps → Startup; the tray's Start at Login… opens that page.
 - **Settings and logs** are in `%LOCALAPPDATA%\Packages\AstroImagingTools.AstroSessionDownloader_…\LocalCache\Roaming\Astro Session Downloader`. The settings page and Open Settings Folder show the exact path. Uninstalling removes them.

@@ -84,6 +84,7 @@ jobs:
           name: msix
           path: |
             windows/build/Astro-Session-Downloader.msix
+            windows/build/Astro-Session-Downloader-Store.msix
             windows/build/Astro-Session-Downloader-test.cer
 
   docker:

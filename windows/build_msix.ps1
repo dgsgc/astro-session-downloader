@@ -5,12 +5,13 @@
 #   powershell -ExecutionPolicy Bypass -File windows\build_msix.ps1                 # for the Store (unsigned)
 #   powershell -ExecutionPolicy Bypass -File windows\build_msix.ps1 -TestSign       # signed with a throwaway
 #                                                                                   # test certificate (.cer beside it)
-# The Store's identity (Partner Center → Product identity) goes in -Name, -Publisher, -PublisherDisplay.
+# The defaults are the app's Store identity (Partner Center → Product management → Product identity).
 #
-# Result: windows\build\Astro-Session-Downloader.msix (and Astro-Session-Downloader-test.cer with -TestSign)
+# Result: windows\build\Astro-Session-Downloader.msix. With -TestSign that one is signed with the test certificate
+# (Astro-Session-Downloader-test.cer), and Astro-Session-Downloader-Store.msix is the unsigned copy to upload.
 param(
     [string]$Name = "AstroImagingTools.AstroSessionDownloader",
-    [string]$Publisher = "CN=Astro Session Downloader test",
+    [string]$Publisher = "CN=12002DEA-96D2-4923-89C1-DE1926B30977",
     [string]$PublisherDisplay = "Astro Imaging Tools",
     [string]$Build = "",
     [switch]$TestSign
@@ -47,8 +48,10 @@ $Msix = Join-Path $Out "Astro-Session-Downloader.msix"
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }
 
 if ($TestSign) {
+    Copy-Item $Msix (Join-Path $Out "Astro-Session-Downloader-Store.msix")      # the unsigned copy, for the Store
     # A throwaway self-signed certificate whose subject matches the manifest's Publisher. Only for test installs:
-    # the PC must trust Astro-Session-Downloader-test.cer (Local Machine → Trusted People) to install it.
+    # the PC must trust Astro-Session-Downloader-test.cer (Local Machine → Trusted People) to install it. Its subject
+    # is the Store's publisher ID, but it is a throwaway certificate: only the Store's own signature is trusted elsewhere.
     $Cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $Publisher -CertStoreLocation Cert:\CurrentUser\My `
         -KeyUsage DigitalSignature -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
     Export-Certificate -Cert $Cert -FilePath (Join-Path $Out "Astro-Session-Downloader-test.cer") | Out-Null
