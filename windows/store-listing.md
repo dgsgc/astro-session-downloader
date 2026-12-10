@@ -5,7 +5,7 @@ Text for Partner Center (English, United Kingdom). Store policy 10.1: other prod
 ## Properties
 
 - **Category:** Utilities & tools (subcategory: none)
-- **Privacy policy URL:** *(from the Websites chat)*
+- **Privacy policy URL:** https://astroimagingtools.com/astro-session-downloader/privacy/
 - **Website:** https://astroimagingtools.com/astro-session-downloader/
 - **Support contact:** https://github.com/dgsgc/astro-session-downloader/issues
 - **Product declarations:** none apply (no in-app purchases, no accessibility claims, not for children). It runs in the background and starts at login: say so in the description, as below.
@@ -67,4 +67,4 @@ astrophotography, ASIAIR, FITS, telescope, astronomy, backup, Seestar
 
 ## Screenshots (at least one, 1366 × 768 or larger)
 
-Still to make: the settings page with a sample setup (no real addresses or paths), and the status page after a download.
+Four from a sample setup (made-up rigs and addresses), made 10 Dec 2026: Status, Devices, When, History. Not committed (kept with the Store files).
