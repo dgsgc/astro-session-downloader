@@ -4,13 +4,15 @@ The downloader as an ordinary Mac app: download it, open it and set it up on its
 
 It sits in the menu bar (a download arrow). The downloader runs in the background on its own: it starts when you log in, restarts if it stops and keeps its daily schedule when the menu is quit. It keeps the Mac awake only while a download is running.
 
-Needs macOS 13 Ventura or later. **Not released yet.**
+Needs macOS 13 Ventura or later.
 
 ## Install
 
 1. **Download** the zip for your Mac: Apple Silicon (M1 and later) or Intel. Not sure which? Apple menu → About This Mac.
 2. **Unzip it and drag Astro Session Downloader into Applications**, then open it. It's signed and notarised by Apple, so it opens straight away.
 3. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
+
+**Or with [Homebrew](https://brew.sh/):** `brew install --cask dgsgc/tap/astro-session-downloader` does steps 1 and 2 (it picks the right zip for your Mac), and `brew upgrade --cask astro-session-downloader` updates it. Then open it from Applications for step 3.
 
 When macOS asks, allow it:
 - **Background Items Added:** that's the downloader (System Settings → General → Login Items).
@@ -38,6 +40,8 @@ When macOS asks, allow it:
    ```
 
 2. Drag the app to the Bin.
+
+   Installed with Homebrew? `brew uninstall --cask astro-session-downloader` does steps 1 and 2 (add `--zap` for step 3 too).
 3. If you don't want your settings any more, delete `~/Library/Application Support/Astro Session Downloader`. Your downloaded frames are never touched.
 
 ## Build it yourself

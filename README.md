@@ -21,7 +21,7 @@ Downloads are on the [releases page](https://github.com/dgsgc/astro-session-down
 
 | System | Download | Guide |
 |---|---|---|
-| Mac (macOS 13 or later) | `Astro-Session-Downloader-Apple-Silicon.zip` or `…-Intel.zip` | [mac/README.md](mac/README.md) |
+| Mac (macOS 13 or later) | `Astro-Session-Downloader-Apple-Silicon.zip` or `…-Intel.zip`, or with [Homebrew](https://brew.sh/): `brew install --cask dgsgc/tap/astro-session-downloader` | [mac/README.md](mac/README.md) |
 | Windows 10 or 11 (64-bit) | `Astro-Session-Downloader-Setup.exe` | [windows/README.md](windows/README.md) |
 | NAS that runs Docker (Synology “+” models, QNAP, Unraid, TrueNAS SCALE and more) | `ghcr.io/dgsgc/astro-session-downloader` | [docker/README.md](docker/README.md) |
 | Linux, Raspberry Pi | the source code (zip) | below |
