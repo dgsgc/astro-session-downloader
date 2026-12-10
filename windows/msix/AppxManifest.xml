@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Astro Session Downloader as an MSIX package, for the Microsoft Store (which signs it) or a test install.
      build_msix.ps1 fills in @NAME@, @PUBLISHER@, @PUBLISHER_DISPLAY@ and @VERSION@ (the Store gives the first three
-     in Partner Center → Product identity). The app is the same bundled Python and asdwin as the Setup.exe.
+     in Partner Center → Product identity). The app is the same bundled Python and asdwin as the Setup.exe, started by
+     launcher\Launcher.cs ("Astro Session Downloader.exe"): Windows starts a startup task with no arguments.
      Laid out like Astro Plan Sender's package, so the suite's Store apps match. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap10 desktop rescap">
+  IgnorableNamespaces="uap desktop rescap">
 
   <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64" />
 
@@ -28,7 +28,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="AstroSessionDownloader" Executable="python\pythonw.exe" uap10:Parameters="-s -B -m asdwin.tray"
+    <Application Id="AstroSessionDownloader" Executable="Astro Session Downloader.exe"
                  EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="Astro Session Downloader"
                           Description="Copies each night's frames off your astro imaging devices to your drive, and checks every copy."
@@ -39,8 +39,7 @@
       <Extensions>
         <!-- Start at login. Windows lists it in Settings → Apps → Startup, where it can be turned off; the
              tray's "Start at Login…" opens that page in the packaged app. -->
-        <desktop:Extension Category="windows.startupTask" Executable="python\pythonw.exe" EntryPoint="Windows.FullTrustApplication"
-                           uap10:Parameters="-s -B -m asdwin.tray">
+        <desktop:Extension Category="windows.startupTask" Executable="Astro Session Downloader.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="AstroSessionDownloader" Enabled="true" DisplayName="Astro Session Downloader" />
         </desktop:Extension>
       </Extensions>

@@ -49,6 +49,7 @@ It downloads a standalone Python ([python-build-standalone](https://github.com/a
 | `icon.ico` | Made from the settings page's icon by `mac/tools/make_icon.swift` |
 | `build_msix.ps1`, `msix/` | The Microsoft Store package (see below) |
 | `make_msix_assets.py` | Makes `msix/Assets` from the Mac app's icon |
+| `launcher/Launcher.cs` | The Store package's `Astro Session Downloader.exe`: starts the bundled Python's tray app (Windows starts a startup task with no arguments) |
 
 ## The Microsoft Store package (not published yet)
 

@@ -23,6 +23,13 @@ $Out = Join-Path $Here "build"
 if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed" }
 $Stage = Join-Path $Out "stage"
 
+# The entry point, "Astro Session Downloader.exe" (launcher\Launcher.cs), with the C# compiler that comes with Windows.
+$Csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $Csc)) { throw "csc.exe not found: needs .NET Framework 4 (part of Windows 10 and 11)" }
+& $Csc /nologo /optimize /target:winexe /platform:x64 /reference:System.Core.dll `
+    "/win32icon:$(Join-Path $Here 'icon.ico')" "/out:$(Join-Path $Stage 'Astro Session Downloader.exe')" (Join-Path $Here "launcher\Launcher.cs")
+if ($LASTEXITCODE -ne 0) { throw "csc failed" }
+
 # The package's own files beside the app: manifest and logos.
 $Version = (Get-Content (Join-Path $Here "VERSION")).Trim()
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be a.b.c, got $Version" }
