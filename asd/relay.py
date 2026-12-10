@@ -28,6 +28,8 @@ import time
 import urllib.request
 from typing import Callable, Dict, List, Optional, Tuple
 
+from . import mdns
+
 log = logging.getLogger(__name__)
 
 SERVICE = "_arm._tcp.local"
@@ -40,23 +42,7 @@ WEB_PORT = 8080                    # the monitor's default web port
 LOCAL = ("127.0.0.1", WEB_PORT)    # on this computer
 
 
-def _name(buf: bytes, i: int) -> Tuple[str, int]:
-    """A DNS name at buf[i], following compression pointers. Returns (name, index after it)."""
-    labels, end, hops = [], None, 0
-    while True:
-        n = buf[i]
-        if n & 0xC0 == 0xC0:
-            if end is None:
-                end = i + 2
-            i = ((n & 0x3F) << 8) | buf[i + 1]
-            hops += 1
-            if hops > 20:
-                raise ValueError("DNS name loop")
-            continue
-        if n == 0:
-            return ".".join(labels), (end if end is not None else i + 1)
-        labels.append(buf[i + 1:i + 1 + n].decode("utf-8", "replace"))
-        i += 1 + n
+_name = mdns.read_name
 
 
 def query() -> bytes:
@@ -149,7 +135,7 @@ def scan(port: int = WEB_PORT) -> List[Tuple[str, int]]:
 
 def _ipv4(host: str) -> str:
     try:
-        return socket.gethostbyname(host)
+        return socket.gethostbyname(mdns.resolve(host))
     except (OSError, UnicodeError):
         return host
 

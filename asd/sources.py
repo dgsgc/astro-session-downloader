@@ -15,7 +15,7 @@ import socket
 from typing import BinaryIO, Iterator, List, Optional, Tuple
 
 from .config import Rig
-from . import devices
+from . import devices, mdns
 
 SMB_PORT = 445
 
@@ -113,14 +113,15 @@ class FolderSource:
 
 
 class SmbSource:
-    def __init__(self, rig: Rig, timeout: float = 15):
+    def __init__(self, rig: Rig, timeout: float = 15, address: str = ""):
         try:
             smbclient = _smbclient()
         except ImportError:
             raise OpenFailed("the smbprotocol package isn't installed (pip install smbprotocol)")
         self._smb = smbclient
-        self.host, self.share = rig.host, rig.share
-        self.root = f"\\\\{rig.host}\\{rig.share}" + ("\\" + rig.folder.replace("/", "\\") if rig.folder else "")
+        # address: rig.host already looked up (a .local name the system can't resolve, see mdns)
+        self.host, self.share = address or rig.host, rig.share
+        self.root = f"\\\\{self.host}\\{rig.share}" + ("\\" + rig.folder.replace("/", "\\") if rig.folder else "")
         self.label = f"//{rig.host}/{rig.share}" + (f"/{rig.folder}" if rig.folder else "")
         self.kind = devices.get(rig.device).kind
         user = rig.username or "guest"
@@ -133,11 +134,11 @@ class SmbSource:
         try:
             try:
                 # ASIAIRs share as guest, and guest sessions can't sign messages.
-                smbclient.register_session(rig.host, username=user, password=rig.password,
+                smbclient.register_session(self.host, username=user, password=rig.password,
                                            connection_timeout=timeout, auth_protocol="ntlm",
                                            require_signing=bool(rig.username))
             except TypeError:       # older smbprotocol without require_signing
-                smbclient.register_session(rig.host, username=user, password=rig.password,
+                smbclient.register_session(self.host, username=user, password=rig.password,
                                            connection_timeout=timeout, auth_protocol="ntlm")
             smbclient.listdir(self.root)
         except Exception as e:      # smbprotocol raises many kinds; all mean "couldn't read it"
@@ -242,9 +243,10 @@ def open_source(rig: Rig):
         return FolderSource(rig.path, rig.device, rig.folder)
     if not (rig.host and rig.share):
         raise NotConfigured("no address or share")
-    if not host_online(rig.host):
+    address = mdns.resolve(rig.host)
+    if not host_online(address):
         raise Offline(rig.host)
-    return SmbSource(rig)
+    return SmbSource(rig, address=address)
 
 
 def list_shares(host: str, username: str = "", password: str = "", device: str = "asiair") -> List[str]:
@@ -253,6 +255,7 @@ def list_shares(host: str, username: str = "", password: str = "", device: str =
     For a guest share, asks the operating system's own tool first (smbutil on Mac, net view on
     Windows, smbclient on Linux when installed). Then, and always with a login, tries the usual
     share names for the device (logging in, but opening nothing)."""
+    host = mdns.resolve(host)
     if not host_online(host):
         raise Offline(host)
     if not username:

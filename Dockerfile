@@ -24,7 +24,9 @@ ENV ASD_HOST=0.0.0.0 \
 VOLUME ["/config", "/frames"]
 EXPOSE 8090
 
+# The page's port is 8090 unless changed in the settings; the app writes the one it uses to
+# /config/.page-token, so the check follows it.
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/state', timeout=4)"
+    CMD python -c "import urllib.request; p=open('/config/.page-token').read().split()[0]; urllib.request.urlopen('http://127.0.0.1:%s/api/state' % p, timeout=4)"
 
 CMD ["python", "-m", "asd", "--config", "/config/config.toml", "serve", "--no-browser"]

@@ -22,9 +22,9 @@ If yours isn't covered, run the downloader on a Mac, Windows PC or Raspberry Pi 
 folder on the NAS share as the download folder. If the image doesn't suit your NAS's processor,
 Docker says so when it pulls it; nothing is half installed.
 
-**Not released yet.** The image will be published as `ghcr.io/dgsgc/astro-session-downloader`
-(for both Intel/AMD and ARM NAS boxes) along with the first release. Until then, build it yourself
-from this folder: `docker build -t astro-session-downloader .`
+The image is `ghcr.io/dgsgc/astro-session-downloader` (for both Intel/AMD and ARM NAS boxes),
+published with each release. To build it yourself instead, run `docker build -t
+astro-session-downloader .` in the app's folder.
 
 ## Set up
 
@@ -43,8 +43,8 @@ from this folder: `docker build -t astro-session-downloader .`
    - **Download folder:** `/frames` (the share, as the container sees it). Put `/frames` under
      **External drive** too: it then refuses to download if the share isn't there, instead of
      filling the container.
-   - **Your devices:** use their IP addresses. Names ending in `.local` and the **Find devices**
-     button don't work from inside a container unless it uses the host's network (below).
+   - **Your devices:** use their IP addresses. Names ending in `.local` (like `2600air.local`) and
+     the **Find devices** button only work when the container uses the host's network (below).
    - **Alerts:** phone (ntfy) or Discord. “Alert on this computer” does nothing on a NAS.
 
 With plain Docker instead of compose:
@@ -71,6 +71,8 @@ docker run -d --name astro-session-downloader --restart unless-stopped \
   container uses the host's network (below).
 - **Host network:** to use `.local` names for the ASIAIRs, **Find devices** and Astro Rig Monitor's
   relay, replace `ports:` with `network_mode: host` in compose.yaml (or `--network host` instead of
-  `-p`). The page is then on port 8090 of the NAS directly.
+  `-p`). The page is then on port 8090 of the NAS directly. If something else on the NAS already
+  uses 8090, set `port` under `[web]` in `config.toml` in the settings folder (for example 8091)
+  and restart the container.
 - **Updating:** the page says when a new version is out. Pull the new image and recreate the container. Settings and history stay in the
   settings folder.
