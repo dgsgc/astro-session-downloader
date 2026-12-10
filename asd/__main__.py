@@ -31,6 +31,8 @@ def _logging(state_dir: str, verbose: bool):
     root.setLevel(logging.INFO)
     for noisy in ("smbprotocol", "smbclient", "spnego"):    # a line per SMB message otherwise
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    # on Windows every normal end of an SMB connection logs "socket aborted by peer ... treating as EOF"
+    logging.getLogger("smbprotocol.transport").setLevel(logging.ERROR)
     fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S")
     fh = logging.handlers.RotatingFileHandler(os.path.join(state_dir, "asd.log"), maxBytes=2_000_000,
                                               backupCount=3, encoding="utf-8")

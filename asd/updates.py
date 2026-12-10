@@ -1,6 +1,6 @@
 """Once a day, ask GitHub whether a newer release is out, so the page and menus can say so.
 
-The apps aren't signed and don't update themselves, so without this nobody would hear about
+The apps don't update themselves, so without this nobody would hear about
 fixes. It only reads the public "latest release" of the project: nothing about you or your
 settings is sent (just the version you have, in the user agent). Off with [notify] check_updates.
 """
