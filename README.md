@@ -13,7 +13,7 @@
 
 Project page: https://astroimagingtools.com/astro-session-downloader/
 
-**Status: released,** first in December 2026. The download logic has copied the frames off an ASIAIR mini and a ZWO ASI2600MC Air every morning since November 2026, first as Mac scripts and now as this app. It's tested on macOS, Windows and Docker. Devices other than ASIAIRs are test versions (see [Other devices](#other-devices)).
+**Status: released,** first in December 2026. The download logic has copied the frames off an ASIAIR mini and a ZWO ASI2600MC Air since November 2026, and a third ASIAIR since December, first as Mac scripts and now as this app, which starts as soon as the last plan ends by hearing it through Astro Rig Monitor's relay. It's tested on macOS, Windows, Docker and Linux. Devices other than ASIAIRs are test versions (see [Other devices](#other-devices)).
 
 ## Install
 
@@ -128,6 +128,10 @@ The tests build fake ASIAIR folders (and, on a Mac, a temporary exFAT disk) and 
 | `asd/discover.py` | Find devices |
 | `asd/sources.py` | Reading an ASIAIR's share (smbprotocol), or a folder |
 | `asd/service.py` | The daily schedule and catch-up |
+| `asd/early.py`, `asd/sun.py` | Starting early: when every rig has finished, and dawn |
+| `asd/planwatch.py`, `asd/relay.py` | Hearing each ASIAIR's plan end through Astro Rig Monitor's relay |
+| `asd/mdns.py` | Looking up `.local` names where the system can't (in Docker, for example) |
+| `asd/updates.py` | The once-a-day new-version check |
 | `asd/web.py`, `asd/web_static/` | The settings page |
 | `asd/notify.py` | Desktop, ntfy and Discord alerts |
 | `asd/config.py` | The settings file |
