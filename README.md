@@ -67,7 +67,7 @@ The ASIAIR is what the downloader was built and proven on. It can also read from
 
 Only ASIAIRs tell the downloader when their plan has ended, so with other devices an early start waits for dawn (set your location), and otherwise the morning download picks the frames up.
 
-**If frames are missed or land in the wrong folder:** under the device's **More**, **Make a folder listing** saves a text file (to your Downloads folder) of every file name on the device, with what the downloader makes of each one. It holds no pictures. Send it with your report on GitHub, and the rules can be fixed for everyone. **Only this folder in the share** limits a device to one folder, for example `MyWorks` on a Seestar.
+**If frames are missed or land in the wrong folder:** under the device's **More**, **Make a folder listing** saves a text file (to your Downloads folder) of every file name on the device, with what the downloader makes of each one. It holds no pictures. Send it with your report in [GitHub Issues](https://github.com/dgsgc/astro-session-downloader/issues), and the rules can be fixed for everyone. **Only this folder in the share** limits a device to one folder, for example `MyWorks` on a Seestar.
 
 ## Every morning
 
@@ -81,11 +81,13 @@ Only ASIAIRs tell the downloader when their plan has ended, so with other device
 
 **Starting early.** Through the night the app looks at each rig's frames every few minutes. Once every rig that imaged has stopped saving frames for the quiet time (10 minutes) and dawn has come, the download starts there and then. It needs your location for dawn (**When** → **Use this computer's location**); without it, the download waits for the morning time.
 
-If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.25 or later with its relay on, the app also hears each ASIAIR's plan end (the ASIAIR stops its guide camera after guiding) and can start in the small hours. It never connects to an ASIAIR's guiding port itself: an ASIAIR lets only two devices in, and those places belong to the ASIAIR app and the monitor. It finds the monitor by itself on your home network. A rig that's switched off, or hasn't saved anything tonight, doesn't hold the others up, and on a night off nothing happens early. The morning download still runs at the set time to pick up anything later, and after a good early start it only alerts you if it copied something.
+If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.25 or later with its relay on (on the monitor's setup page, for each rig: **More → Let other tools reach this ASIAIR through this computer**; see [its guide](https://github.com/dgsgc/astro-rig-monitor/blob/main/docs/configuration.md#other-tools-through-the-monitor-optional-relay_port)), the app also hears each ASIAIR's plan end (the ASIAIR stops its guide camera after guiding) and can start in the small hours. It never connects to an ASIAIR's guiding port itself: an ASIAIR lets only two devices in, and those places belong to the ASIAIR app and the monitor. It finds the monitor by itself on your home network. A rig that's switched off, or hasn't saved anything tonight, doesn't hold the others up, and on a night off nothing happens early. The morning download still runs at the set time to pick up anything later, and after a good early start it only alerts you if it copied something.
 
 **Deleting frames from the ASIAIR is up to you,** once you're happy they're safely copied. Each alert says how much space is left on each device, and once one has less than 10 GB free it reminds you to clear it (change the level, or turn it off, under **Alerts**). Frames left on the ASIAIR are skipped next time, unless you've moved them out of the download folder, in which case they're copied again.
 
 ## Questions
+
+**Something not working?** Open an issue on [GitHub Issues](https://github.com/dgsgc/astro-session-downloader/issues) with what you expected and what happened. The settings page's **Show log** (on the Status tab) has the details: paste the part around the problem, leaving out any ntfy or Discord addresses.
 
 **Which frames does it copy?** Light frames: `.fit` and `.fits` files in a folder called `Light`, as the ASIAIR saves them in Autorun and Plan. With **Also copy flats** on, flats and dark flats too: each goes into a `Flats` (or `Dark Flats`) folder inside the session of every target that rig shot that night, with a filter folder inside it if your layout has no `{filter}`. Flats from a night with no light frames go under `Flats`. Darks, bias frames and JPEG previews are left alone.
 
