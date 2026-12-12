@@ -64,6 +64,7 @@ class Notify:
     ntfy_url: str = ""              # e.g. "https://ntfy.sh/a-long-random-topic-name" (free phone app)
     discord_webhook: str = ""
     only_problems: bool = False     # True: phone/chat only when something needs a look
+    rig_low_gb: float = 10          # remind me to clear a device once it has less than this free (0: never)
     check_updates: bool = True      # once a day, ask GitHub whether a newer version is out
 
 

@@ -193,6 +193,10 @@ code { font-size: 13px; }
   <label for="discord_webhook">Discord channel webhook (optional)</label>
   <input type="text" id="discord_webhook" placeholder="https://discord.com/api/webhooks/…">
   <label class="inline"><input type="checkbox" id="only_problems"> Phone and Discord only when something needs a look</label>
+  <div class="row">
+    <div><label for="rig_low_gb">Remind me to clear a device below (GB free)</label><input type="number" id="rig_low_gb" min="0" step="1"></div>
+  </div>
+  <div class="hint">Each download says how much space is left on each device. Below this, the alert reminds you to delete the frames you've already copied (0: never). The downloader never deletes anything itself.</div>
   <label class="inline"><input type="checkbox" id="check_updates"> Tell me when a new version is out</label>
   <div class="hint">Once a day it asks GitHub for the latest version number. Nothing about you or your settings is sent.</div>
   <div class="buttons"><button type="button" id="btn-test-notify">Send a test alert</button></div>
@@ -369,6 +373,7 @@ function fillForm(c) {
   $("ntfy_url").value = c.notify.ntfy_url;
   $("discord_webhook").value = c.notify.discord_webhook;
   $("only_problems").checked = c.notify.only_problems;
+  $("rig_low_gb").value = c.notify.rig_low_gb;
   $("check_updates").checked = c.notify.check_updates;
   $("rigs").innerHTML = "";
   (c.rig.length ? c.rig : []).forEach(addRig);
@@ -433,6 +438,7 @@ function readForm() {
   c.notify.ntfy_url = $("ntfy_url").value.trim();
   c.notify.discord_webhook = $("discord_webhook").value.trim();
   c.notify.only_problems = $("only_problems").checked;
+  c.notify.rig_low_gb = Number($("rig_low_gb").value || 0);
   c.notify.check_updates = $("check_updates").checked;
   c.rig = [...document.querySelectorAll("#rigs .rig")].map(el => {
     const v = (k) => el.querySelector(".f-" + k).value.trim();

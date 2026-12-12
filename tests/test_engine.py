@@ -267,6 +267,18 @@ class Problems(Base):
         self.assertEqual(len(tries), 1)
         self.assertFalse([n for _, _, fn in os.walk(self.wip) for n in fn if n.endswith(".partial")])
 
+    def test_low_space_on_a_rig(self):
+        res = self.run_dl(self.cfg(notify={"rig_low_gb": 10 ** 7}))
+        self.assertEqual(res.result, "ok")
+        self.assertEqual(res.low_space, ["ASIAIR mini", "2600MC Air"])
+        self.assertIn("Space is running low on ASIAIR mini and 2600MC Air: delete the frames "
+                      "you've already copied before the next night.", res.lines)
+
+    def test_low_space_off(self):
+        res = self.run_dl(self.cfg(notify={"rig_low_gb": 0}))
+        self.assertEqual(res.low_space, [])
+        self.assertFalse([l for l in res.lines if "running low" in l])
+
     def test_no_rigs(self):
         res = self.run_dl(self.cfg(rig=[]))
         self.assertEqual(res.result, "failed")

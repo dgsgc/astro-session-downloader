@@ -21,7 +21,7 @@ def send(cfg_notify, res):
     problem = res.result in ("partial", "failed")
     if cfg_notify.desktop:
         desktop(title, body)
-    if cfg_notify.only_problems and not problem:
+    if cfg_notify.only_problems and not (problem or getattr(res, "low_space", None)):
         return
     if cfg_notify.ntfy_url:
         ntfy(cfg_notify.ntfy_url, title, "\n".join(res.lines), problem)

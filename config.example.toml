@@ -55,6 +55,7 @@ desktop = true            # alert on this computer
 ntfy_url = ""             # phone alerts with the free ntfy app, e.g. "https://ntfy.sh/a-long-random-topic"
 discord_webhook = ""      # a Discord channel's webhook URL
 only_problems = false     # true: phone and Discord only when something needs a look
+rig_low_gb = 10           # remind you to clear a device once it has less than this free, in GB (0: never)
 check_updates = true      # once a day, ask GitHub whether a newer version is out (sends nothing about you)
 
 [web]

@@ -70,6 +70,7 @@ class Result:
     plan: List[PlanFolder] = field(default_factory=list)
     check: bool = False
     log: str = ""
+    low_space: List[str] = field(default_factory=list)   # devices running out of space
 
     def to_dict(self) -> dict:
         return dataclasses.asdict(self)
@@ -404,6 +405,8 @@ class Run:
             rr.free_bytes = src[rig.name].free_bytes()
             if rr.free_bytes is not None:
                 free_parts.append(f"{rr.name} {human(rr.free_bytes)}")
+                if rr.free_bytes < cfg.notify.rig_low_gb * 1024 ** 3:
+                    res.low_space.append(rr.name)
         if res.conflicts + res.failed:
             problem = True
             lines.append(f"{res.failed} failed, {res.conflicts} conflicts: see the log")
@@ -411,6 +414,9 @@ class Run:
             lines.append("All files checked.")
         if free_parts:
             lines.append("Free space on the rigs: " + ", ".join(free_parts))
+        if res.low_space:
+            lines.append(f"Space is running low on {' and '.join(res.low_space)}: "
+                         "delete the frames you've already copied before the next night.")
         if problem:
             self._finish("partial", "Frame download needs a look", lines)
         self._finish("ok", "Frames downloaded" if res.copied else "Frame download: no new frames", lines)

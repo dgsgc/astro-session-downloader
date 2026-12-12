@@ -8,7 +8,7 @@
 - **Waits for the last frame:** it starts once frames have stopped changing, so a frame still being saved is never copied half-finished.
 - **Tidy folders:** `M 31_redcat51/2026-11-12/`, with frames taken after midnight kept with the evening they belong to. Choose your own layout if you prefer, for example a folder per mosaic, panel, night and filter: `NGC 7000/NGC 7000_1-2/2026-11-12/OIII/`.
 - **Nights off are normal:** rigs switched off give a calm “nothing to download”, not an error.
-- **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord.
+- **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord, with a reminder when an ASIAIR is running out of space.
 - **Mac, Windows, Linux and Raspberry Pi.**
 
 Project page: https://astroimagingtools.com/astro-session-downloader/
@@ -83,7 +83,7 @@ Only ASIAIRs tell the downloader when their plan has ended, so with other device
 
 If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.25 or later with its relay on, the app also hears each ASIAIR's plan end (the ASIAIR stops its guide camera after guiding) and can start in the small hours. It never connects to an ASIAIR's guiding port itself: an ASIAIR lets only two devices in, and those places belong to the ASIAIR app and the monitor. It finds the monitor by itself on your home network. A rig that's switched off, or hasn't saved anything tonight, doesn't hold the others up, and on a night off nothing happens early. The morning download still runs at the set time to pick up anything later, and after a good early start it only alerts you if it copied something.
 
-**Deleting frames from the ASIAIR is up to you,** once you're happy they're safely copied. Frames left on the ASIAIR are skipped next time, unless you've moved them out of the download folder, in which case they're copied again.
+**Deleting frames from the ASIAIR is up to you,** once you're happy they're safely copied. Each alert says how much space is left on each device, and once one has less than 10 GB free it reminds you to clear it (change the level, or turn it off, under **Alerts**). Frames left on the ASIAIR are skipped next time, unless you've moved them out of the download folder, in which case they're copied again.
 
 ## Questions
 
