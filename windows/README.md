@@ -8,8 +8,9 @@ Needs 64-bit Windows 10 or 11.
 
 ## Install
 
-1. **Download** `Astro-Session-Downloader-Setup.exe` and run it. It installs for you only, so it doesn't need an administrator. Windows may say it “protected your PC” because the installer isn't signed: choose **More info → Run anyway**.
-2. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
+1. **Download** `Astro-Session-Downloader-Setup.exe`. If your browser says it isn't commonly downloaded, choose **Keep** (in Edge: **… → Keep → Show more → Keep anyway**).
+2. **Run it.** It installs for you only, so it doesn't need an administrator. Windows may say it “protected your PC” because the installer isn't signed yet: choose **More info → Run anyway**.
+3. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
 
 If Windows Firewall asks, the downloader only needs **Private networks**.
 
@@ -21,9 +22,9 @@ If Windows Firewall asks, the downloader only needs **Private networks**.
 | Open Settings and Status… | The settings and status in the app's own window (also a double-click on the icon). The same page opens in any browser at http://localhost:8090. |
 | Download Now | Starts a download straight away |
 | Open Download Folder | Your download folder in Explorer |
-| More → Show Log, Open Settings Folder | |
+| More → Show Log, Open Settings Folder, Website and Help | |
 | Start at Login | On by default |
-| Quit | Stops the downloader until you start it again |
+| Quit (No Downloads Until It's Started Again) | Stops the downloader until you start it again |
 
 ## Uninstall
 

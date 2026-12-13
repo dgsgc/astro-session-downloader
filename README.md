@@ -4,12 +4,13 @@
 
 - **Set up in a web page:** add your ASIAIRs, pick a folder, done. “Find shares” finds the right storage on each ASIAIR, and “Check” shows exactly where each frame will go before anything is copied.
 - **Safe for your data:** it only ever reads from the ASIAIRs. Nothing on them is deleted, moved or changed, and nothing on your drive is ever overwritten.
-- **Checked:** every frame is compared by checksum after copying. A Wi-Fi blip gets a retry, not a broken file.
+- **Every copy checked:** each frame is checked by SHA-256 after copying, and read back from your drive before it's put in place. A Wi-Fi blip gets a retry, not a broken file.
 - **Waits for the last frame:** it starts once frames have stopped changing, so a frame still being saved is never copied half-finished.
 - **Tidy folders:** `M 31_redcat51/2026-11-12/`, with frames taken after midnight kept with the evening they belong to. Choose your own layout if you prefer, for example a folder per mosaic, panel, night and filter: `NGC 7000/NGC 7000_1-2/2026-11-12/OIII/`.
+- **Starts when imaging ends:** at dawn once the frames stop, or the moment each plan ends if you also run [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/) (see [Starting early](#every-morning)).
 - **Nights off are normal:** rigs switched off give a calm “nothing to download”, not an error.
 - **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord, with a reminder when an ASIAIR is running out of space.
-- **Mac, Windows, Linux and Raspberry Pi.**
+- **Mac, Windows, a NAS (Docker), Linux and Raspberry Pi.**
 
 Project page: https://astroimagingtools.com/astro-session-downloader/
 

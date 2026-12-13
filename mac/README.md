@@ -27,7 +27,7 @@ When macOS asks, allow it:
 | Open Settings and Status… | The settings and status in the app's own window (the same page also opens in any browser at http://localhost:8090). Opening the app again from Applications does the same. |
 | Download Now | Starts a download straight away |
 | Open Download Folder | Your download folder in Finder |
-| More → Show Log, Open Settings Folder, Restart Downloader | |
+| More → Show Log, Open Settings Folder, Website and Help, Restart Downloader | |
 | Daily Downloads | Off stops the downloader and keeps it stopped until you turn it on again |
 | Show This Menu at Login | The menu itself; downloads happen either way |
 
