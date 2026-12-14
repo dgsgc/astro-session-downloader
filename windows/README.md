@@ -1,12 +1,16 @@
 # Astro Session Downloader for Windows
 
-The downloader as an ordinary Windows app: run the installer and set it up on its settings page. You don't need Python. It runs the same downloader as every other way of installing it, with the same settings file and page.
+The downloader as an ordinary Windows app: install it from the Microsoft Store (or with the installer) and set it up on its settings page. You don't need Python. It runs the same downloader as every other way of installing it, with the same settings file and page.
 
 It sits in the notification area (by the clock) and runs the daily download itself, so it starts when you log in. Quitting it stops the daily downloads until you start it again (Start menu → Astro Session Downloader). It keeps the PC awake only while a download is running.
 
 Needs 64-bit Windows 10 or 11.
 
 ## Install
+
+**From the Microsoft Store** (the easiest): [get Astro Session Downloader](https://apps.microsoft.com/detail/9P1SQ57SFX3H) and click **Get**. It installs without warnings, and the Store keeps it up to date. Open it from the Start menu; the settings window opens by itself.
+
+**Or with the installer from GitHub:**
 
 1. **Download** `Astro-Session-Downloader-Setup.exe`. If your browser says it isn't commonly downloaded, choose **Keep** (in Edge: **… → Keep → Show more → Keep anyway**).
 2. **Run it.** It installs for you only, so it doesn't need an administrator. Windows may say it “protected your PC” because the installer isn't signed yet: choose **More info → Run anyway**.
@@ -52,9 +56,9 @@ It downloads a standalone Python ([python-build-standalone](https://github.com/a
 | `make_msix_assets.py` | Makes `msix/Assets` from the Mac app's icon |
 | `launcher/Launcher.cs` | The Store package's `Astro Session Downloader.exe`: starts the bundled Python's tray app (Windows starts a startup task with no arguments) |
 
-## The Microsoft Store package (not published yet)
+## The Microsoft Store package
 
-`build_msix.ps1` builds the same app as an MSIX package for the Microsoft Store, which signs it. It's laid out like Astro Plan Sender's package. It needs the Windows SDK (GitHub's `windows-latest` has it); the release workflow builds it as an artifact, signed with a throwaway test certificate so it can be test-installed.
+`build_msix.ps1` builds the same app as an MSIX package for the [Microsoft Store](https://apps.microsoft.com/detail/9P1SQ57SFX3H), which signs it. It's laid out like Astro Plan Sender's package. It needs the Windows SDK (GitHub's `windows-latest` has it); the release workflow builds it as an artifact, signed with a throwaway test certificate so it can be test-installed.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File windows\build_msix.ps1             # for the Store (unsigned)

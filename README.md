@@ -23,11 +23,11 @@ Downloads are on the [releases page](https://github.com/dgsgc/astro-session-down
 | System | Download | Guide |
 |---|---|---|
 | Mac (macOS 13 or later) | `Astro-Session-Downloader-Apple-Silicon.zip` or `…-Intel.zip`, or with [Homebrew](https://brew.sh/): `brew install --cask dgsgc/tap/astro-session-downloader` | [mac/README.md](mac/README.md) |
-| Windows 10 or 11 (64-bit) | `Astro-Session-Downloader-Setup.exe` | [windows/README.md](windows/README.md) |
+| Windows 10 or 11 (64-bit) | [Microsoft Store](https://apps.microsoft.com/detail/9P1SQ57SFX3H), or `Astro-Session-Downloader-Setup.exe` | [windows/README.md](windows/README.md) |
 | NAS that runs Docker (Synology “+” models, QNAP, Unraid, TrueNAS SCALE and more) | `ghcr.io/dgsgc/astro-session-downloader` | [docker/README.md](docker/README.md) |
 | Linux, Raspberry Pi | the source code (zip) | below |
 
-The Mac and Windows apps have Python and everything else inside. The Mac app is signed and notarised by Apple. The Windows installer isn't signed yet, so Windows may warn you the first time: the Windows guide says how to run it anyway.
+The Mac and Windows apps have Python and everything else inside. The Mac app is signed and notarised by Apple. The Microsoft Store version installs without warnings and the Store keeps it up to date. The Windows installer from GitHub isn't signed yet, so Windows may warn you the first time: the Windows guide says how to run it anyway.
 
 **Linux and Raspberry Pi** (Raspberry Pi OS Bookworm or newer, or any Linux with Python 3.11 or later and systemd): download the source code and run `tools/install_service_linux.sh` from its folder, as your normal user. It installs the Python packages in a private environment (`.venv`, so nothing system-wide; on Raspberry Pi OS, Debian and Ubuntu it first adds Python's `python3-venv` package if it's missing, which may ask for your password), starts the downloader now and at every boot, and asks whether you want to set it up from other computers on your network: say yes on a Pi without a screen, then open `http://<the Pi's name>.local:8090` from your phone or computer. `tools/install_service_linux.sh --remove` takes it off again.
 
