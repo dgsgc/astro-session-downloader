@@ -48,3 +48,23 @@ It downloads a standalone Python ([python-build-standalone](https://github.com/a
 | `build.ps1` | Builds the app folder and the installer |
 | `installer.iss` | The installer: per user, start at login, stops the app before an update or uninstall |
 | `icon.ico` | Made from the settings page's icon by `mac/tools/make_icon.swift` |
+| `build_msix.ps1`, `msix/` | The Microsoft Store package (see below) |
+| `make_msix_assets.py` | Makes `msix/Assets` from the Mac app's icon |
+| `launcher/Launcher.cs` | The Store package's `Astro Session Downloader.exe`: starts the bundled Python's tray app (Windows starts a startup task with no arguments) |
+
+## The Microsoft Store package (not published yet)
+
+`build_msix.ps1` builds the same app as an MSIX package for the Microsoft Store, which signs it. It's laid out like Astro Plan Sender's package. It needs the Windows SDK (GitHub's `windows-latest` has it); the release workflow builds it as an artifact, signed with a throwaway test certificate so it can be test-installed.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\build_msix.ps1             # for the Store (unsigned)
+powershell -ExecutionPolicy Bypass -File windows\build_msix.ps1 -TestSign   # test install: trust the .cer in
+                                                                            # Local Machine → Trusted People first
+```
+
+The Store's identity (Partner Center → Product management → Product identity) is the default for `-Name`, `-Publisher` and `-PublisherDisplay`. With `-TestSign` it also keeps the unsigned `Astro-Session-Downloader-Store.msix`, which is the one to upload. How the packaged app differs from the installer's:
+
+- **Start at login** is a startup task in the package. Turn it off in Settings → Apps → Startup; the tray's Start at Login… opens that page.
+- **Settings and logs** are in `%LOCALAPPDATA%\Packages\AstroImagingTools.AstroSessionDownloader_…\LocalCache\Roaming\Astro Session Downloader`. The settings page and Open Settings Folder show the exact path. Uninstalling removes them.
+- **Updates** come from the Store, so it doesn't check GitHub for new versions.
+- Installed alongside the Setup.exe copy, whichever starts first runs; the other only opens its settings page. Uninstall one of them.
