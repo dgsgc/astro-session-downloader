@@ -59,6 +59,8 @@ def main(argv=None) -> int:
     g = sub.add_parser("grade", help="grade the light frames in a folder (and the folders inside it)")
     g.add_argument("folder")
     g.add_argument("--report", metavar="FILE.html", help="also save the Frame quality report there")
+    cv = sub.add_parser("coverage", help=argparse.SUPPRESS)       # a test with Astro Target Planner
+    cv.add_argument("--scan", action="store_true", help="note the frames already in the download folder")
     args = ap.parse_args(argv)
 
     home = config_mod.default_dir()
@@ -108,6 +110,16 @@ def main(argv=None) -> int:
             with open(args.report, "w", encoding="utf-8") as f:
                 f.write(report.build(state_dir, root, res["keys"]))
             print(f"Report: {args.report}")
+        return 0
+
+    if args.cmd == "coverage":
+        from . import coverage
+        cfg = config_mod.load(cfg_path)
+        if args.scan:
+            n = coverage.scan(state_dir, cfg.download_root, lambda n: print(f"\r  {n} frames", end="", flush=True))
+            print(f"\r  {n} frames noted")
+        out = coverage.write(state_dir, cfg.download_root)
+        print(out or "No frames noted yet.")
         return 0
 
     if args.cmd == "run":

@@ -350,6 +350,7 @@ class Run:
         total = sum(1 for j in jobs if not os.path.lexists(os.path.join(j[4], j[1].rsplit('/', 1)[-1])))
         done = 0
         new_lights: Dict[str, Rig] = {}                  # session folders that got light frames
+        covered: Dict[str, tuple] = {}                    # for atp-coverage.json: path -> (rig, target)
         for rig, rel, size, target, destdir in jobs:
             if self.cancelled:
                 self.warn("Stopped before finishing")
@@ -375,6 +376,7 @@ class Run:
                 rr.targets[target] = rr.targets.get(target, 0) + 1
                 if target != "flats":
                     new_lights.setdefault(destdir, rig)
+                    covered[os.path.join(destdir, rel.rsplit("/", 1)[-1])] = (rig.name, target)
                 done += 1
                 self.info(f"Copied: {rig.name}: {rel} -> {shown}/")
                 self.progress(f"Copied {done} of {total}")
@@ -393,6 +395,8 @@ class Run:
         self.info(f"Copied {res.copied}, already there {res.already}, conflicts {res.conflicts}, failed {res.failed}")
         if cfg.copy.grade and new_lights and not self.cancelled:
             self._grade(new_lights, root)
+        if cfg.copy.coverage and covered:
+            self._coverage(covered, root)
 
         # 6. Summary
         lines, free_parts, problem = [], [], self.cancelled
@@ -431,6 +435,21 @@ class Run:
             self._finish("partial", "Frame download needs a look", lines)
         self._finish("ok", "Frames downloaded" if res.copied else "Frame download: no new frames", lines)
 
+
+    def _coverage(self, frames: Dict[str, tuple], root: str):
+        """Note the new light frames for Astro Target Planner's map. Never fails the download."""
+        try:
+            from . import coverage
+            recs = {}
+            for path, (rig, target) in frames.items():
+                r = coverage.frame_record(path, rig, target)
+                if r:
+                    recs[os.path.relpath(path, root).replace(os.sep, "/")] = r
+            coverage.note(self.state_dir, recs)
+            out = coverage.write(self.state_dir, root)
+            self.info(f"Noted {len(recs)} frames for the planner's map: {out}")
+        except Exception as e:
+            self.warn(f"Couldn't write the planner's field list: {e}")
 
     def _grade(self, folders: Dict[str, Rig], root: str):
         """Measure and flag the new light frames (see grade.py). Never fails the download."""

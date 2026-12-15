@@ -57,6 +57,7 @@ class Copy:
     retry_seconds: float = 30
     flats: bool = False             # also copy flats and dark flats, into a Flats folder in each session
     grade: bool = True              # measure each light frame copied and flag poor ones (grades.csv)
+    coverage: bool = False          # write atp-coverage.json for Astro Target Planner (a test for now)
 
 
 @dataclass
