@@ -71,6 +71,9 @@ class Result:
     check: bool = False
     log: str = ""
     low_space: List[str] = field(default_factory=list)   # devices running out of space
+    graded: int = 0                                      # light frames measured this run
+    flagged: List[dict] = field(default_factory=list)    # {"folder", "file", "reason"} to look at
+    report: str = ""                                     # the stand-alone Frame quality page saved
 
     def to_dict(self) -> dict:
         return dataclasses.asdict(self)
@@ -346,6 +349,7 @@ class Run:
         # 5. Copy and check
         total = sum(1 for j in jobs if not os.path.lexists(os.path.join(j[4], j[1].rsplit('/', 1)[-1])))
         done = 0
+        new_lights: Dict[str, Rig] = {}                  # session folders that got light frames
         for rig, rel, size, target, destdir in jobs:
             if self.cancelled:
                 self.warn("Stopped before finishing")
@@ -369,6 +373,8 @@ class Run:
                 res.bytes_copied += size
                 rr.copied += 1
                 rr.targets[target] = rr.targets.get(target, 0) + 1
+                if target != "flats":
+                    new_lights.setdefault(destdir, rig)
                 done += 1
                 self.info(f"Copied: {rig.name}: {rel} -> {shown}/")
                 self.progress(f"Copied {done} of {total}")
@@ -385,6 +391,8 @@ class Run:
                 res.failed += 1
                 self.error(f"Copy failed: {rig.name}: {rel} (will retry next run)")
         self.info(f"Copied {res.copied}, already there {res.already}, conflicts {res.conflicts}, failed {res.failed}")
+        if cfg.copy.grade and new_lights and not self.cancelled:
+            self._grade(new_lights, root)
 
         # 6. Summary
         lines, free_parts, problem = [], [], self.cancelled
@@ -412,6 +420,8 @@ class Run:
             lines.append(f"{res.failed} failed, {res.conflicts} conflicts: see the log")
         else:
             lines.append("All files checked.")
+        if res.graded:
+            lines.append(grade_line(res))
         if free_parts:
             lines.append("Free space on the rigs: " + ", ".join(free_parts))
         if res.low_space:
@@ -420,6 +430,75 @@ class Run:
         if problem:
             self._finish("partial", "Frame download needs a look", lines)
         self._finish("ok", "Frames downloaded" if res.copied else "Frame download: no new frames", lines)
+
+
+    def _grade(self, folders: Dict[str, Rig], root: str):
+        """Measure and flag the new light frames (see grade.py). Never fails the download."""
+        try:
+            from . import grade, guiding, relay
+        except ImportError as e:
+            self.warn(f"Grading skipped: {e}")
+            return
+        relays, fetched = None, {}
+        since = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        def guide_for(rig):
+            nonlocal relays
+            if not rig.host or not devices.get(rig.device).plan_signal:
+                return None
+            if rig.name not in fetched:
+                rows = []
+                try:
+                    relays = relays or relay.Relays()
+                    mon = relays.monitor(rig.host)
+                    if mon:
+                        rows = guiding.fetch(mon[0], mon[1], mon[2] or relay._ipv4(rig.host), since)
+                except Exception as e:
+                    self.info(f"{rig.name}: no guiding figures ({e})")
+                fetched[rig.name] = guiding.matcher(rows) if rows else None
+                self.info(f"{rig.name}: guiding figures for {len(rows)} exposures from Astro Rig Monitor"
+                          if rows else f"{rig.name}: grading on stars only (no guiding figures from Astro Rig Monitor)")
+            return fetched[rig.name]
+
+        self.progress("Grading the new frames")
+        done = []
+        for folder, rig in sorted(folders.items()):
+            if self.cancelled:
+                break
+            shown = os.path.relpath(folder, root).replace(os.sep, "/")
+            try:
+                g = grade.grade_folder(folder, guide_for(rig), stop=lambda: self.cancelled)
+            except Exception as e:
+                self.warn(f"Couldn't grade {shown}: {e}")
+                continue
+            self.res.graded += g.measured
+            if g.frames:
+                done.append(shown)
+            for r in g.flagged:
+                self.res.flagged.append({"folder": shown, "file": r.file, "reason": r.reason})
+                self.info(f"Check: {shown}/{r.file} ({r.reason})")
+            self.info(f"Graded {shown}: {g.frames} frames, {len(g.flagged)} to check")
+        try:
+            grade.note_graded(self.state_dir, done, time.time())
+            if self.res.graded:
+                from . import report
+                night = (_dt.datetime.now() - _dt.timedelta(hours=12)).date().isoformat()
+                self.res.report = report.save_morning(self.state_dir, root, ["d:" + d for d in done], night) or ""
+                if self.res.report:
+                    self.info(f"Frame quality report: {self.res.report}")
+        except Exception as e:
+            self.warn(f"Couldn't save the frame quality report: {e}")
+
+
+def grade_line(res: "Result") -> str:
+    if not res.flagged:
+        return f"Graded {res.graded} frames: all look fine."
+    why: Dict[str, int] = {}
+    for f in res.flagged:
+        for w in f["reason"].split(", "):
+            why[w] = why.get(w, 0) + 1
+    parts = ", ".join(f"{n} {w}" for w, n in sorted(why.items(), key=lambda x: -x[1]))
+    return f"Graded {res.graded} frames: {len(res.flagged)} to check ({parts}). See Frame quality in the app."
 
 
 class _Stop(Exception):

@@ -60,6 +60,10 @@ struct MenuContent: View {
             .disabled(!model.running)
         Button(model.downloading ? "Downloading…" : "Download Now") { model.downloadNow() }
             .disabled(!model.answering || !model.setUp || model.downloading)
+        if model.setUp {
+            Button("Frame Quality…") { model.openPage("/frames") }
+                .disabled(!model.running)
+        }
         Button("Open Download Folder") { model.openDownloadFolder() }
             .disabled(model.downloadRoot == nil)
         Divider()
@@ -245,8 +249,8 @@ final class Model: ObservableObject {
     }
 
     /// The settings and status page, in the app's own window (SettingsWindow.swift).
-    func openPage() {
-        SettingsWindow.shared.show(port: webPort)
+    func openPage(_ path: String = "/") {
+        SettingsWindow.shared.show(port: webPort, path: path)
     }
 
     func openDownloadFolder() {

@@ -56,6 +56,7 @@ class Copy:
     retries: int = 2                # extra tries for a frame that fails (usually a Wi-Fi drop)
     retry_seconds: float = 30
     flats: bool = False             # also copy flats and dark flats, into a Flats folder in each session
+    grade: bool = True              # measure each light frame copied and flag poor ones (grades.csv)
 
 
 @dataclass
@@ -64,6 +65,7 @@ class Notify:
     ntfy_url: str = ""              # e.g. "https://ntfy.sh/a-long-random-topic-name" (free phone app)
     discord_webhook: str = ""
     only_problems: bool = False     # True: phone/chat only when something needs a look
+    attach_report: bool = False     # send the Frame quality report (with previews) to ntfy and Discord
     rig_low_gb: float = 10          # remind me to clear a device once it has less than this free (0: never)
     check_updates: bool = True      # once a day, ask GitHub whether a newer version is out
 

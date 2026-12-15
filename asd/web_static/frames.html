@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frame quality · Astro Session Downloader</title>
+<link rel="icon" href="/icon.svg">
+<style>
+:root {
+  /* colours from the tools' shared design (dgsgc.github.io design/suite.css) */
+  --bg: #0f1216; --row: #171b21; --line: #2a3038; --field: #12161b; --btn: #1d2229;
+  --text: #e6e9ee; --text2: #a9b2bf; --muted: #8a94a3;
+  --green: #4fb06d; --amber: #e0a440; --amber-lt: #fac775; --red-lt: #f7c1c1;
+  --series: #338ced;                 /* chart marks (validated for this dark surface) */
+  --grid: #232931;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--text2); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+header { border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px; }
+h1 { font-size: 20px; margin: 0; display: flex; align-items: center; gap: 10px; flex: 1; }
+h1 img { width: 26px; height: 26px; }
+h1 small { color: var(--muted); font-weight: 400; font-size: 15px; }
+h2 { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); margin: 0 0 10px; }
+button, .button { font: inherit; color: var(--text); background: var(--btn); border: 1px solid var(--line); border-radius: 8px; padding: 7px 13px; cursor: pointer; text-decoration: none; }
+button:hover, .button:hover { border-color: var(--muted); }
+.layout { display: grid; grid-template-columns: 260px 1fr; gap: 20px; padding-top: 18px; padding-bottom: 40px; }
+@media (max-width: 820px) { .layout { grid-template-columns: 1fr; } #sessions { max-height: 220px; } }
+#sessions { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 110px); overflow: auto; position: sticky; top: 12px; align-self: start; }
+.sess { text-align: left; background: var(--row); border: 1px solid transparent; border-radius: 10px; padding: 9px 12px; }
+.sess.on { border-color: var(--green); }
+.sess b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sess span { color: var(--muted); font-size: 12.5px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #2a2316; color: var(--amber-lt); white-space: nowrap; }
+.chip.ok { background: #14261b; color: #8fd6a2; }
+section { background: var(--row); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+.title { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.title h3 { margin: 0; font-size: 22px; flex: 1; min-width: 200px; }
+.title .path { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; word-break: break-all; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--row); border-radius: 12px; padding: 12px 14px; }
+.tile .k { color: var(--muted); font-size: 12.5px; }
+.tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .v.warn { color: var(--amber-lt); }
+.group-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.group-head strong { font-size: 17px; }
+.group-head span { color: var(--muted); font-size: 13px; }
+.charts { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.chart { position: relative; }
+.chart .label { font-size: 12.5px; color: var(--text2); margin: 8px 0 0; }
+.chart svg { display: block; width: 100%; height: 130px; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+.tip { position: fixed; pointer-events: none; z-index: 10; background: #0b0e12; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; color: var(--text); max-width: 280px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.tip .t { color: var(--muted); }
+.tip .r { color: var(--amber-lt); margin-top: 3px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.card { background: var(--field); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; cursor: pointer; }
+.card:hover { border-color: var(--muted); }
+.card .img { aspect-ratio: 4 / 3; background: #0a0c0f; display: grid; place-items: center; color: var(--muted); font-size: 12px; position: relative; }
+.card .img::before { content: "Making a preview…"; position: absolute; }
+.card img { position: relative; }
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .body { padding: 9px 11px 11px; }
+.card .when { font-weight: 600; }
+.card .nums { color: var(--text2); font-size: 12.5px; margin-top: 4px; }
+.card .file { color: var(--muted); font-size: 11.5px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.empty { color: var(--text2); padding: 30px 0; text-align: center; }
+details summary { cursor: pointer; color: var(--text2); margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+td, th { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td:first-child, th:first-child, td.l, th.l { text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--row); }
+tr.check td { color: var(--amber-lt); }
+.tablewrap { max-height: 420px; overflow: auto; }
+.note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+dialog { background: var(--row); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 0; max-width: min(1100px, 94vw); width: 94vw; }
+dialog::backdrop { background: rgba(0,0,0,.7); }
+dialog .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+dialog .bar div { flex: 1; min-width: 0; }
+dialog .bar .file { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog .pic { background: #000; display: grid; place-items: center; min-height: 300px; }
+dialog img { max-width: 100%; max-height: 74vh; display: block; }
+.hidden { display: none !important; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.gradebox { background: var(--row); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+.gradebox .row { display: flex; gap: 8px; margin-top: 8px; }
+.gradebox input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit; }
+.primary { background: var(--green); border-color: var(--green); color: #08110b; font-weight: 600; }
+.bar-outer { height: 8px; background: var(--field); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+.bar-inner { height: 100%; width: 0; background: var(--green); border-radius: 999px; transition: width .3s; }
+.msg { margin-top: 8px; font-size: 13px; color: var(--text2); word-break: break-all; }
+.msg.bad { color: var(--red-lt); }
+.sess .kind { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.static-note { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1><img src="/icon.svg" alt=""><span id="h-title">Frame quality</span> <small id="h-sub">graded after each download</small></h1>
+  <div class="actions live">
+    <button id="btn-grade">Grade a folder…</button>
+    <a class="button" href="/">Back to the downloader</a>
+  </div>
+</div></header>
+
+<div class="wrap layout">
+  <nav id="sessions" aria-label="Sessions"></nav>
+  <main id="main-wrap">
+    <div class="gradebox hidden" id="gradebox">
+      <h2>Grade a folder</h2>
+      <div class="static-note">Every folder inside it with light frames is graded, each night compared with itself. Nothing is written in your folders: the grades are kept in the downloader's own settings folder.</div>
+      <div class="row"><input id="g-path" placeholder="/Volumes/Astro/M 31" spellcheck="false" autocomplete="off">
+        <button id="g-choose">Choose…</button><button class="primary" id="g-go">Grade</button></div>
+      <div id="g-progress" class="hidden"><div class="bar-outer"><div class="bar-inner" id="g-bar"></div></div>
+        <div class="msg" id="g-msg"></div><div class="row"><button id="g-stop">Stop</button></div></div>
+      <div class="msg" id="g-done"></div>
+    </div>
+    <div id="main"><div class="empty">Loading…</div></div>
+  </main>
+</div>
+
+<div class="tip hidden" id="tip"></div>
+<dialog id="viewer">
+  <div class="bar">
+    <div><strong id="v-title"></strong><div class="file" id="v-file"></div></div>
+    <button id="v-prev" aria-label="Previous frame">‹</button>
+    <button id="v-next" aria-label="Next frame">›</button>
+    <button id="v-close">Close</button>
+  </div>
+  <div class="pic"><img id="v-img" alt=""></div>
+  <div class="bar"><div class="nums" id="v-nums"></div></div>
+</dialog>
+
+<script>
+const TOKEN = "{{TOKEN}}";
+// In a saved report everything is in ASD_STATIC: the sessions, their grades and previews of the
+// frames to check. On the app's own page it comes from the downloader.
+const STATIC = window.ASD_STATIC || null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FILTERS = { H: "Ha", O: "OIII", S: "SII" };
+const fmt = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+const when = (s) => s ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + "Z") : null;
+const hm = (d) => d ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+const day = (d) => d ? d.toLocaleDateString([], { day: "numeric", month: "short" }) : "";
+const nightName = (n) => n ? new Date(n + "T12:00:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "";
+let container = false, current = null, viewList = [], viewAt = 0, sessionsList = [], currentKey = null;
+
+async function get(url) {
+  const r = await fetch(url);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-ASD-Token": TOKEN }, body: JSON.stringify(body || {}) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const api = {
+  sessions: () => STATIC ? Promise.resolve({ sessions: STATIC.sessions, job: null }) : get("/api/grades"),
+  report: (key) => STATIC ? Promise.resolve(STATIC.reports[key]) : get("/api/grades?key=" + encodeURIComponent(key)),
+  preview: (key, file) => STATIC ? ((STATIC.previews[key] || {})[file] || "")
+    : `/api/preview?key=${encodeURIComponent(key)}&file=${encodeURIComponent(file)}`,
+};
+
+function sessionLabel(s) {
+  const parts = s.title.split("/");
+  return { main: parts.length > 1 ? parts.slice(0, -1).join(" / ") : parts[0], sub: parts.length > 1 ? parts[parts.length - 1] : "" };
+}
+
+async function load(pick) {
+  try {
+    if (!STATIC) container = (await get("/api/state")).container;
+    const { sessions, job } = await api.sessions();
+    sessionsList = sessions;
+    const nav = $("sessions");
+    if (job && job.running) watchJob();
+    if (!sessions.length) {
+      nav.innerHTML = "";
+      $("main").innerHTML = `<div class="empty">No graded frames yet. They're graded after each download while
+        <b>Grade the frames</b> is ticked in the settings, or use <b>Grade a folder…</b> for frames you already have.</div>`;
+      return;
+    }
+    nav.innerHTML = sessions.map((f, i) => {
+      const l = sessionLabel(f);
+      const nights = f.nights && f.nights.length > 1 ? `${f.nights.length} nights` : (f.nights && f.nights[0] ? day(new Date(f.nights[0] + "T12:00:00")) : "");
+      return `<button class="sess" data-i="${i}">${f.kind === "manual" ? `<span class="kind">Graded by hand</span>` : ""}<b>${esc(l.main)}</b>
+        <span>${esc([l.sub, nights, f.frames + " frames"].filter(Boolean).join(" · "))}</span>
+        ${f.check ? `<span class="chip">⚠ ${f.check} to check</span>` : `<span class="chip ok">✓ all fine</span>`}</button>`;
+    }).join("");
+    nav.querySelectorAll(".sess").forEach(b => b.onclick = () => show(sessions[b.dataset.i].key));
+    const want = pick || new URLSearchParams(location.search).get("key") || (STATIC && STATIC.first);
+    show(sessions.some(f => f.key === want) ? want : sessions[0].key);
+  } catch (e) {
+    $("main").innerHTML = `<div class="empty">Couldn't load the grades: ${esc(e.message)}</div>`;
+  }
+}
+
+function markActive() {
+  document.querySelectorAll(".sess").forEach(b => b.classList.toggle("on", sessionsList[+b.dataset.i]?.key === currentKey));
+}
+
+async function show(key) {
+  currentKey = key;
+  markActive();
+  if (!STATIC) history.replaceState(null, "", "?key=" + encodeURIComponent(key));
+  const main = $("main");
+  main.innerHTML = `<div class="empty">Loading…</div>`;
+  let rep;
+  try { rep = await api.report(key); }
+  catch (e) { main.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!rep) { main.innerHTML = `<div class="empty">Not in this report.</div>`; return; }
+  current = { ...rep, key };
+  const sess = sessionsList.find(s => s.key === key) || { title: key };
+  const l = sessionLabel(sess);
+  const rows = rep.groups.flatMap(g => g.rows.map(r => ({ ...r, g })));
+  const flagged = rows.filter(r => r.flag);
+  const times = rows.map(r => when(r.date_obs)).filter(Boolean).sort((a, b) => a - b);
+  const t0 = times[0], t1 = times[times.length - 1];
+  const nights = [...new Set(rep.groups.map(g => g.night).filter(Boolean))];
+  const span = !times.length ? "" : nights.length <= 1 ? `${day(t0)}, ${hm(t0)}–${hm(t1)}` : `${nights.length} nights, ${day(t0)} – ${day(t1)}`;
+  const rms = rows.map(r => r.rms_total).filter(v => v != null);
+  const medOf = (k) => { const v = rows.map(r => r[k]).filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+
+  let h = `<div class="title"><h3>${esc(l.main)}${l.sub ? ` <span style="color:var(--text2);font-weight:500">${esc(l.sub)}</span>` : ""}
+      <span class="path">${esc(sess.kind === "manual" ? (rep.path || sess.path || "") : sess.title)}${span ? " · " + esc(span) : ""}</span></h3>
+      <div class="actions">${STATIC ? "" : `${container ? "" : `<button id="open">Open folder</button>`}
+        <a class="button" href="/api/report?key=${encodeURIComponent(key)}" download="${esc(("Frame quality " + sess.title).replace(/[\/:*?"<>|]+/g, " "))}.html">Save report</a>
+        ${sess.kind === "manual" ? `<button id="forget">Remove from list</button>` : ""}`}</div></div>
+    <div class="tiles">
+      <div class="tile"><div class="k">Frames</div><div class="v">${rep.frames}</div></div>
+      <div class="tile"><div class="k">To check</div><div class="v ${rep.check ? "warn" : ""}">${rep.check ? "⚠ " + rep.check : "✓ 0"}</div></div>
+      <div class="tile"><div class="k">Usual stars</div><div class="v">${fmt(medOf("stars"))}</div></div>
+      <div class="tile"><div class="k">Usual HFR (px)</div><div class="v">${fmt(medOf("hfr"), 2)}</div></div>
+      ${rms.length ? `<div class="tile"><div class="k">Usual guiding RMS</div><div class="v">${fmt(medOf("rms_total"), 2)}″</div></div>` : ""}
+    </div>`;
+
+  if (flagged.length) {
+    h += `<section><h2>To check</h2><div class="cards">${flagged.map((r, i) => {
+      const src = api.preview(key, r.file);
+      return `<div class="card" data-i="${i}" tabindex="0">
+        <div class="img">${src ? `<img loading="lazy" alt="Preview of ${esc(r.file)}" src="${src}" onerror="this.remove()">` : ""}</div>
+        <div class="body"><div class="when">${esc((nights.length > 1 ? day(when(r.date_obs)) + " " : "") + hm(when(r.date_obs)))} <span class="chip">⚠ ${esc(r.reason)}</span></div>
+          <div class="nums">${nums(r)}</div><div class="file">${esc(r.file)}</div></div>
+      </div>`; }).join("")}</div>
+      <p class="note">Nothing has been deleted or moved. Leave these out when you stack, or keep them if they look fine to you.</p></section>`;
+  } else {
+    h += `<section><h2>To check</h2><p>✓ Every frame here looks like the rest of its night.</p></section>`;
+  }
+
+  rep.groups.forEach((g, gi) => {
+    const f = FILTERS[g.filter] || g.filter;
+    h += `<section><div class="group-head"><strong>${esc(f || "No filter")}</strong>
+      <span>${esc([nightName(g.night), g.exposure_s ? fmt(g.exposure_s) + " s" : "", g.rows.length + " frames", g.rows.length < 5 ? "too few to compare" : ""].filter(Boolean).join(" · "))}</span></div>
+      <div class="charts">
+        ${chart(gi, "stars", "Stars", 0)}
+        ${chart(gi, "hfr", "HFR (px): lower is sharper", 2)}
+        ${g.rows.some(r => r.rms_total != null) ? chart(gi, "rms_total", "Guiding RMS (″)", 2) : ""}
+      </div></section>`;
+  });
+
+  h += `<section><details><summary>All ${rows.length} frames</summary><div class="tablewrap"><table>
+    <tr><th class="l">Time</th><th class="l">Filter</th><th>Stars</th><th>HFR</th><th>Shape</th><th>Sky</th><th>RMS</th><th class="l">Check</th><th class="l">File</th></tr>
+    ${rows.slice().sort((a, b) => (a.date_obs || "").localeCompare(b.date_obs || "")).map(r => `<tr class="${r.flag ? "check" : ""}">
+      <td>${esc((nights.length > 1 ? day(when(r.date_obs)) + " " : "") + hm(when(r.date_obs)))}</td><td class="l">${esc(FILTERS[r.filter] || r.filter)}</td><td>${fmt(r.stars)}</td><td>${fmt(r.hfr, 2)}</td>
+      <td>${fmt(r.shape, 2)}</td><td>${fmt(r.background)}</td><td>${r.rms_total == null ? "–" : fmt(r.rms_total, 2)}</td>
+      <td class="l">${r.flag ? "⚠ " + esc(r.reason) : ""}</td><td class="l">${esc(r.file)}</td></tr>`).join("")}
+    </table></div></details>
+    <p class="note">Shape is how round the stars are: 1 is round, higher means trailed. Each frame is compared with the others of the same night, filter and exposure.</p></section>`;
+  main.innerHTML = h;
+
+  viewList = flagged;
+  main.querySelectorAll(".card").forEach(c => {
+    c.onclick = () => openViewer(+c.dataset.i);
+    c.onkeydown = (e) => { if (e.key === "Enter") openViewer(+c.dataset.i); };
+  });
+  main.querySelectorAll("svg[data-g]").forEach(bindChart);
+  const ob = $("open");
+  if (ob) ob.onclick = () => post("/api/open-folder", { key }).catch(e => alert(e.message));
+  const fb = $("forget");
+  if (fb) fb.onclick = async () => {
+    if (!confirm("Remove this folder from the list? Its frames aren't touched.")) return;
+    await post("/api/forget", { key }).catch(e => alert(e.message));
+    load();
+  };
+}
+
+function nums(r) {
+  const m = r.g.median, bits = [];
+  bits.push(`${fmt(r.stars)} stars <span style="color:var(--muted)">(usual ${fmt(m.stars)})</span>`);
+  bits.push(`HFR ${fmt(r.hfr, 2)} <span style="color:var(--muted)">(${fmt(m.hfr, 2)})</span>`);
+  if (r.rms_total != null) bits.push(`RMS ${fmt(r.rms_total, 2)}″`);
+  return bits.join(" · ");
+}
+
+// A dot chart of one figure across the night, drawn at the chart's real width (so text and dots
+// keep their shape). Flagged frames are amber rings, named in the tooltip; the dashed line is the
+// night's usual value. One series, so no legend; the All frames table is the table view.
+const H = 130, PL = 46, PR = 10, PT = 10, PB = 22;
+function chart(gi, key, label, dp) {
+  return `<div class="chart"><div class="label">${esc(label)}</div>
+    <svg data-g="${gi}" data-k="${key}" data-dp="${dp}" role="img" aria-label="${esc(label)} for each frame"></svg></div>`;
+}
+
+function bindChart(svg) {
+  const g = current.groups[+svg.dataset.g], key = svg.dataset.k, dp = +svg.dataset.dp;
+  const pts = g.rows.map((r, i) => ({ r, i, t: when(r.date_obs), v: r[key] })).filter(p => p.v != null);
+  const dpv = key === "stars" ? 0 : dp, unit = key === "rms_total" ? "″" : "";
+  const med = g.median[key];
+  if (!pts.length) { svg.innerHTML = `<text x="${PL}" y="${H / 2}">No figures</text>`; return; }
+  // Time across the night; frame order instead when the folder holds several nights.
+  const ts = pts.map(p => +p.t);
+  const useTime = pts.every(p => p.t) && Math.max(...ts) - Math.min(...ts) < 16 * 3600e3;
+  pts.sort((a, b) => (+a.t || 0) - (+b.t || 0) || a.i - b.i);
+  const xs = pts.map((p, k) => useTime ? +p.t : k);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const vs = pts.map(p => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  const pad = (hi - lo) * 0.12 || hi * 0.1 || 1;
+  hi += pad; lo = key === "stars" ? 0 : Math.max(0, lo - pad);
+  let W = 600, X = () => 0;
+  const Y = (v) => PT + (1 - (v - lo) / (hi - lo)) * (H - PT - PB);
+
+  const draw = () => {
+    W = Math.max(280, Math.round(svg.getBoundingClientRect().width || 600));
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    X = (x) => PL + 8 + (x1 === x0 ? (W - PL - PR - 16) / 2 : (x - x0) / (x1 - x0) * (W - PL - PR - 16));
+    let s = [lo, (lo + hi) / 2, hi].map(t => `<line x1="${PL}" x2="${W - PR}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/>
+      <text x="${PL - 6}" y="${Y(t) + 4}" text-anchor="end">${fmt(t, dpv)}</text>`).join("");
+    if (useTime) {
+      const n = W < 480 ? 2 : 4;
+      for (let k = 0; k <= n; k++) {
+        const x = x0 + (x1 - x0) * k / n;
+        s += `<text x="${X(x)}" y="${H - 6}" text-anchor="${k === 0 ? "start" : k === n ? "end" : "middle"}">${esc(hm(new Date(x)))}</text>`;
+      }
+    } else {
+      s += `<text x="${PL + 8}" y="${H - 6}">first frame</text><text x="${W - PR - 8}" y="${H - 6}" text-anchor="end">last (several nights, in order)</text>`;
+    }
+    if (med != null) s += `<line x1="${PL}" x2="${W - PR}" y1="${Y(med)}" y2="${Y(med)}" stroke="var(--text2)" stroke-dasharray="4 4" opacity=".7"/>
+      <text x="${PL + 8}" y="${Y(med) - 5}">usual</text>`;
+    // Plain frames first, flagged ones on top with a surface ring so overlaps stay readable.
+    const dot = (p, j) => {
+      const flag = !!p.r.flag;
+      return `<circle cx="${X(xs[j])}" cy="${Y(p.v)}" r="${flag ? 5 : 3.5}" fill="${flag ? "var(--row)" : "var(--series)"}"
+        stroke="${flag ? "var(--amber)" : "var(--row)"}" stroke-width="${flag ? 2.2 : 1.5}"/>`;
+    };
+    s += pts.map((p, j) => p.r.flag ? "" : dot(p, j)).join("") + pts.map((p, j) => p.r.flag ? dot(p, j) : "").join("");
+    svg.innerHTML = s;
+  };
+  draw();
+  new ResizeObserver(draw).observe(svg);
+
+  const tip = $("tip");
+  svg.onmousemove = (e) => {
+    const b = svg.getBoundingClientRect(), mx = (e.clientX - b.left) / b.width * W;
+    let best = 0, bd = Infinity;
+    xs.forEach((x, j) => { const d = Math.abs(X(x) - mx); if (d < bd) { bd = d; best = j; } });
+    if (bd > 24) { tip.classList.add("hidden"); svg._pick = null; return; }
+    const p = pts[best];
+    tip.innerHTML = `<div class="t">${esc(useTime ? hm(p.t) : day(p.t) + " " + hm(p.t))} · frame ${esc((p.r.file.match(/_(\d+)\.fits?$/i) || [])[1] || "")}</div>
+      <div>${fmt(p.v, dpv)}${unit} <span class="t">(usual ${fmt(med, dpv)}${unit})</span></div>
+      ${p.r.flag ? `<div class="r">⚠ ${esc(p.r.reason)}</div>` : ""}<div class="t">Click to see it</div>`;
+    tip.classList.remove("hidden");
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (e.clientY + 14) + "px";
+    svg.style.cursor = "pointer"; svg._pick = p.r;
+  };
+  svg.onmouseleave = () => tip.classList.add("hidden");
+  svg.onclick = () => {
+    if (!svg._pick) return;
+    viewList = g.rows.map(r => ({ ...r, g }));
+    openViewer(viewList.findIndex(r => r.file === svg._pick.file));
+  };
+}
+
+function openViewer(i) {
+  if (i < 0 || !viewList.length) return;
+  viewAt = (i + viewList.length) % viewList.length;
+  const r = viewList[viewAt];
+  $("v-title").innerHTML = `${esc(hm(when(r.date_obs)))} ${r.flag ? `<span class="chip">⚠ ${esc(r.reason)}</span>` : `<span class="chip ok">✓ looks fine</span>`}`;
+  $("v-file").textContent = r.file;
+  $("v-nums").innerHTML = nums(r);
+  const src = api.preview(current.key, r.file);
+  $("v-img").src = src || "";
+  $("v-img").alt = src ? "" : "No preview of this frame in the saved report";
+  $("v-img").classList.toggle("hidden", !src);
+  if (!$("viewer").open) $("viewer").showModal();
+}
+$("v-close").onclick = () => $("viewer").close();
+$("v-prev").onclick = () => openViewer(viewAt - 1);
+$("v-next").onclick = () => openViewer(viewAt + 1);
+document.addEventListener("keydown", (e) => {
+  if (!$("viewer").open) return;
+  if (e.key === "ArrowLeft") openViewer(viewAt - 1);
+  if (e.key === "ArrowRight") openViewer(viewAt + 1);
+});
+
+// Grading a folder you choose.
+let jobTimer = null;
+function watchJob() {
+  $("gradebox").classList.remove("hidden");
+  $("g-progress").classList.remove("hidden");
+  clearInterval(jobTimer);
+  jobTimer = setInterval(async () => {
+    let j;
+    try { j = (await get("/api/grades")).job; } catch (e) { return; }
+    if (!j) return;
+    const pct = j.total ? Math.round(100 * j.done / j.total) : 0;
+    $("g-bar").style.width = pct + "%";
+    $("g-msg").textContent = j.running ? `Grading ${j.done} of ${j.total || "…"} frames · ${j.where || j.path}` : "";
+    if (!j.running) {
+      clearInterval(jobTimer);
+      $("g-progress").classList.add("hidden");
+      if (j.error) { $("g-done").className = "msg bad"; $("g-done").textContent = j.error; }
+      else if (j.result) {
+        const r = j.result;
+        $("g-done").className = "msg";
+        $("g-done").textContent = `${r.stopped ? "Stopped. " : ""}Graded ${r.frames} frames in ${r.folders} folder${r.folders === 1 ? "" : "s"}: ${r.check ? r.check + " to check" : "all look fine"}.`;
+        load(r.keys && r.keys[0]);
+      }
+    }
+  }, 1000);
+}
+if (STATIC) {
+  document.querySelectorAll(".live").forEach(e => e.remove());
+  $("h-title").textContent = "Frame quality report";
+  $("h-sub").textContent = STATIC.made ? "made " + STATIC.made : "";
+} else {
+  $("btn-grade").onclick = () => { $("gradebox").classList.toggle("hidden"); $("g-path").focus(); };
+  $("g-choose").onclick = async () => {
+    $("g-done").textContent = "";
+    try {
+      const r = await post("/api/pick-folder");
+      if (r.path) $("g-path").value = r.path;
+      else if (r.type) { $("g-done").className = "msg"; $("g-done").textContent = "Type the folder's path (as this computer or NAS sees it)."; }
+    } catch (e) { $("g-done").className = "msg bad"; $("g-done").textContent = e.message; }
+  };
+  $("g-go").onclick = async () => {
+    $("g-done").textContent = "";
+    try { await post("/api/grade-folder", { path: $("g-path").value }); watchJob(); }
+    catch (e) { $("g-done").className = "msg bad"; $("g-done").textContent = e.message; }
+  };
+  $("g-path").onkeydown = (e) => { if (e.key === "Enter") $("g-go").click(); };
+  $("g-stop").onclick = () => post("/api/grade-stop").catch(() => {});
+}
+load();
+</script>
+</body>
+</html>

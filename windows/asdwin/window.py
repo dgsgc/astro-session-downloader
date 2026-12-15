@@ -76,6 +76,9 @@ def main(argv=None) -> int:
     port = 8090
     if "--port" in argv:
         port = int(argv[argv.index("--port") + 1])
+    path = "/"
+    if "--path" in argv and argv[argv.index("--path") + 1].startswith("/"):
+        path = argv[argv.index("--path") + 1]           # e.g. /frames (when the window isn't open yet)
 
     ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\AstroSessionDownloaderWindow")
     if ctypes.windll.kernel32.GetLastError() == 183:             # already open
@@ -91,7 +94,7 @@ def main(argv=None) -> int:
     api = Api()
     place = load_place()
     window = webview.create_window(
-        NAME, f"http://localhost:{port}/", js_api=api,
+        NAME, f"http://localhost:{port}{path}", js_api=api,
         width=place.get("width", 900), height=place.get("height", 800),
         x=place.get("x"), y=place.get("y"),
         min_size=(560, 480), background_color="#0f1216", text_select=True)

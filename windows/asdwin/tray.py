@@ -148,14 +148,17 @@ class Tray:
 
     # actions
 
-    def open_page(self):
+    def open_page(self, path: str = "/"):
         """The settings page in the app's own window (window.py), or a browser if that can't start."""
         try:
-            subprocess.Popen([str(PYTHONW), "-s", "-B", "-m", "asdwin.window", "--port", str(self.port)],
-                             creationflags=0x08000000)                          # CREATE_NO_WINDOW
+            subprocess.Popen([str(PYTHONW), "-s", "-B", "-m", "asdwin.window", "--port", str(self.port),
+                              "--path", path], creationflags=0x08000000)       # CREATE_NO_WINDOW
         except OSError:
             log.warning("couldn't open the settings window; using the browser", exc_info=True)
-            webbrowser.open(self.url)
+            webbrowser.open(self.url.rstrip("/") + path)
+
+    def open_quality(self):
+        self.open_page("/frames")
 
     def download_now(self):
         try:
@@ -200,6 +203,7 @@ def build_menu(t: Tray, quit_fn):
         Item(lambda _: "Open Settings and Status…" if t.set_up else "Set Up…", do(t.open_page), default=True),
         Item(lambda _: "Downloading…" if t.svc.running() else "Download Now", do(t.download_now),
              enabled=lambda _: t.set_up and not t.svc.running()),
+        Item("Frame Quality…", do(t.open_quality), visible=lambda _: t.set_up),
         Item("Open Download Folder", do(t.open_download_folder), enabled=lambda _: bool(t.download_root)),
         Menu.SEPARATOR,
         Item("More", Menu(

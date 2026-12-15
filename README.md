@@ -8,6 +8,7 @@
 - **Waits for the last frame:** it starts once frames have stopped changing, so a frame still being saved is never copied half-finished.
 - **Tidy folders:** `M 31_redcat51/2026-11-12/`, with frames taken after midnight kept with the evening they belong to. Choose your own layout if you prefer, for example a folder per mosaic, panel, night and filter: `NGC 7000/NGC 7000_1-2/2026-11-12/OIII/`.
 - **Starts when imaging ends:** at dawn once the frames stop, or the moment each plan ends if you also run [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/) (see [Starting early](#every-morning)).
+- **Flags the poor frames:** each light frame copied is measured (stars, HFR, star shape, sky) and, with [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/), its guiding RMS. Frames spoilt by cloud, wind or lost guiding are flagged in the alert, on the app's Frame quality page (charts and previews) and in a report page saved each morning. “Grade a folder…” (or `asd grade <folder>`) grades frames you already have. Nothing is deleted or moved: you decide.
 - **Nights off are normal:** rigs switched off give a calm “nothing to download”, not an error.
 - **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord, with a reminder when an ASIAIR is running out of space.
 - **Mac, Windows, a NAS (Docker), Linux and Raspberry Pi.**

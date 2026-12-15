@@ -94,7 +94,7 @@ build_one() {
   $run "$py" -m compileall -q -j 0 "$res/asd" "$lib" >/dev/null || true   # no writes needed at run time
   # Check it imports before packing it.
   PYTHONPATH="$res" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 $run "$py" -c \
-      "import asd.__main__, asd.web, asd.engine, smbprotocol, spnego, cryptography; print('imports OK, downloader', asd.__version__)"
+      "import asd.__main__, asd.web, asd.engine, asd.grade, numpy, smbprotocol, spnego, cryptography; print('imports OK, downloader', asd.__version__)"
 
   echo "[$label] the app"
   local target=(-target $arch-apple-macos13)

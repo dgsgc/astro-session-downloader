@@ -1,1 +1,2 @@
 smbprotocol>=1.13,<2   # talks to the ASIAIR's network share directly, on every system
+numpy>=1.26,<3           # measuring stars when grading frames (grade.py)

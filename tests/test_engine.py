@@ -521,3 +521,38 @@ class WebPage(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Grading(Base):
+    def setUp(self):
+        super().setUp()
+        from tests.test_grade import star_field, write_fits
+        d = os.path.join(self.rigs, "graded", "Autorun", "Light", "M 42")
+        os.makedirs(d)
+        for i in range(6):
+            img = star_field(seed=i, w=300, h=200, n=60, **({"flux": 15.0, "sky": 1300.0} if i == 3 else {}))
+            write_fits(f"{d}/Light_M 42_60.0s_Bin1_533MM_gain100_20261112-2200{i:02d}_-10.0C_000{i + 1}.fit", img,
+                       {"EXPTIME": 60.0, "DATE-OBS": f"2026-11-12T22:00:{i:02d}"})
+
+    def rig_cfg(self, **copy):
+        return self.cfg(rig=[{"name": "Graded", "scope": "rc", "path": os.path.join(self.rigs, "graded")}],
+                        copy=copy)
+
+    def test_flags_the_cloudy_frame(self):
+        res = self.run_dl(self.rig_cfg())
+        self.assertEqual(res.result, "ok", res.lines)
+        self.assertEqual(res.graded, 6)
+        self.assertEqual([f["reason"] for f in res.flagged], ["cloud"])
+        self.assertIn("0004.fit", res.flagged[0]["file"])
+        self.assertIn("Graded 6 frames: 1 to check (1 cloud). See Frame quality in the app.", res.lines)
+        folders = [dp for dp, dn, fn in os.walk(self.wip) if "grades.csv" in fn]
+        self.assertEqual(len(folders), 1)
+        self.assertTrue(res.report.startswith(self.wip) and os.path.isfile(res.report))
+        self.assertTrue(os.path.basename(res.report).startswith("Frame quality "))
+        res = self.run_dl(self.rig_cfg())             # nothing new: nothing graded again
+        self.assertEqual(res.graded, 0)
+
+    def test_off(self):
+        res = self.run_dl(self.rig_cfg(grade=False))
+        self.assertEqual(res.graded, 0)
+        self.assertFalse([dp for dp, dn, fn in os.walk(self.wip) if "grades.csv" in fn])

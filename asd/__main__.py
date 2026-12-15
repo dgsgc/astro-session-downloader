@@ -56,6 +56,9 @@ def main(argv=None) -> int:
     r.add_argument("--check", action="store_true", help="show what would be copied; copy nothing")
     sh = sub.add_parser("shares", help="list an ASIAIR's network shares")
     sh.add_argument("host")
+    g = sub.add_parser("grade", help="grade the light frames in a folder (and the folders inside it)")
+    g.add_argument("folder")
+    g.add_argument("--report", metavar="FILE.html", help="also save the Frame quality report there")
     args = ap.parse_args(argv)
 
     home = config_mod.default_dir()
@@ -72,6 +75,39 @@ def main(argv=None) -> int:
             print(f"Couldn't list them: {e}")
             return 1
         print("\n".join(names) if names else "No shares found.")
+        return 0
+
+    if args.cmd == "grade":
+        from . import grade, report
+        os.makedirs(state_dir, exist_ok=True)
+        last = [0.0]
+
+        def progress(done, total, where):
+            import time
+            if time.time() - last[0] > 1 or done == total:
+                last[0] = time.time()
+                print(f"\r  {done} of {total} frames", end="", flush=True)
+        try:
+            res = grade.grade_tree(args.folder, state_dir, progress)
+        except ValueError as e:
+            print(e)
+            return 1
+        print()
+        root = ""
+        for s in grade.sessions(state_dir, root):
+            if s["key"] not in res["keys"]:
+                continue
+            print(f"\n{s['title']}: {s['frames']} frames, " + (f"{s['check']} to check" if s["check"] else "all look fine"))
+            folder, store = grade.resolve(state_dir, root, s["key"])
+            for r in sorted(grade.load_grades(folder, store).values(), key=lambda r: r.date_obs):
+                if r.flag:
+                    print(f"  {r.file}  ({r.reason})")
+        print(f"\nGraded {res['frames']} frames in {res['folders']} folders: {res['check']} to check. "
+              "Nothing was changed or written in your folders.")
+        if args.report:
+            with open(args.report, "w", encoding="utf-8") as f:
+                f.write(report.build(state_dir, root, res["keys"]))
+            print(f"Report: {args.report}")
         return 0
 
     if args.cmd == "run":

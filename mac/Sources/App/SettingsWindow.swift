@@ -17,18 +17,21 @@ final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
     private var window: NSWindow?
     private var web: WKWebView?
     private var port = 8090
+    private var path = "/"
     private var locator: CLLocationManager?
 
-    func show(port: Int) {
+    func show(port: Int, path: String = "/") {
         if let window, let web {
-            if port != self.port {
+            if port != self.port || path != "/" {
                 self.port = port
+                self.path = path
                 web.load(URLRequest(url: pageURL))
             }
             bringForward(window)
             return
         }
         self.port = port
+        self.path = path
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()          // nothing to keep: the page holds no data
         // "Use this computer's location": WKWebView's own geolocation doesn't work in a Mac app, so
@@ -57,7 +60,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
         bringForward(window)
     }
 
-    private var pageURL: URL { URL(string: "http://localhost:\(port)/")! }
+    private var pageURL: URL { URL(string: "http://localhost:\(port)\(path)")! }
 
     private func bringForward(_ window: NSWindow) {
         NSApp.setActivationPolicy(.regular)

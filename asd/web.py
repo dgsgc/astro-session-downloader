@@ -13,7 +13,10 @@ import os
 import platform
 import secrets
 import shutil
+import subprocess
+import sys
 import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 
@@ -39,6 +42,7 @@ MASK = "••••••"
 class App:
     def __init__(self, service: Service):
         self.svc = service
+        self.job = GradeJob()
         self.token = secrets.token_urlsafe(24)
 
     # --- who may change things ------------------------------------------------------------
@@ -176,6 +180,83 @@ class App:
         notify.send(n, res)
         return {"ok": True}
 
+    # --- the Frames page ------------------------------------------------------------------------
+
+    def _root(self) -> str:
+        return (self.svc.cfg.download_root if self.svc.cfg else "") or ""
+
+    def grades(self, query: str) -> dict:
+        from . import grade
+        q = urllib.parse.parse_qs(query)
+        key = (q.get("key") or [""])[0]
+        if not key:
+            return {"sessions": grade.sessions(self.svc.state_dir, self._root()), "job": self.job.state()}
+        found = grade.resolve(self.svc.state_dir, self._root(), key)
+        if not found:
+            raise ValueError("Those frames aren't there any more.")
+        return {"key": key, "path": found[0], **grade.report(*found)}
+
+    def preview(self, query: str) -> bytes:
+        from . import grade
+        q = urllib.parse.parse_qs(query)
+        found = grade.resolve(self.svc.state_dir, self._root(), (q.get("key") or [""])[0])
+        name = (q.get("file") or [""])[0]
+        if not found or not name or "/" in name or "\\" in name or name.startswith(".") \
+                or not name.lower().endswith((".fit", ".fits")):
+            raise ValueError("not a frame")
+        return grade.preview_png(os.path.join(found[0], name))
+
+    def report_html(self, query: str) -> bytes:
+        from . import report
+        q = urllib.parse.parse_qs(query)
+        keys = [k for k in (q.get("key") or []) if k]
+        return report.build(self.svc.state_dir, self._root(), keys).encode("utf-8")
+
+    def open_folder(self, body: dict) -> dict:
+        from . import grade
+        found = grade.resolve(self.svc.state_dir, self._root(), str(body.get("key") or ""))
+        if not found:
+            raise ValueError("That folder isn't there any more.")
+        if os.environ.get("ASD_CONTAINER") == "1":
+            raise ValueError("Open the folder from your NAS's own file browser.")
+        _reveal(found[0])
+        return {"ok": True}
+
+    def pick_folder(self, body: dict) -> dict:
+        """A folder chooser on this computer (Mac and Windows); elsewhere the page asks for a path."""
+        if os.environ.get("ASD_CONTAINER") == "1":
+            return {"path": None, "type": True}
+        try:
+            if sys.platform == "darwin":
+                r = subprocess.run(["/usr/bin/osascript", "-e", 'tell application "System Events" to activate',
+                                    "-e", 'POSIX path of (choose folder with prompt "Grade the frames in this folder")'],
+                                   capture_output=True, text=True, timeout=600)
+                return {"path": r.stdout.strip() or None}
+            if os.name == "nt":
+                ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+                      "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
+                      "$d.Description = 'Grade the frames in this folder';"
+                      "$f = New-Object System.Windows.Forms.Form -Property @{TopMost=$true};"
+                      "if ($d.ShowDialog($f) -eq 'OK') { $d.SelectedPath }")
+                r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True,
+                                   timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                return {"path": r.stdout.strip() or None}
+        except (OSError, subprocess.SubprocessError) as e:
+            log.warning("folder chooser: %s", e)
+        return {"path": None, "type": True}
+
+    def grade_folder(self, body: dict) -> dict:
+        path = str(body.get("path") or "").strip()
+        if not path:
+            raise ValueError("Choose a folder.")
+        self.job.start(os.path.expanduser(path), self.svc.state_dir)
+        return {"ok": True, "job": self.job.state()}
+
+    def forget(self, body: dict) -> dict:
+        from . import grade
+        grade.forget_manual(self.svc.state_dir, str(body.get("key") or ""))
+        return {"ok": True}
+
     def log_tail(self, query: str) -> dict:
         last = self.svc.last() or {}
         path = last.get("log") or ""
@@ -188,6 +269,58 @@ class App:
         except OSError:
             return {"text": ""}
         return {"text": "".join(lines[-400:]), "path": path}
+
+
+def _reveal(folder: str):
+    if sys.platform == "darwin":
+        subprocess.Popen(["/usr/bin/open", folder])
+    elif os.name == "nt":
+        os.startfile(folder)
+    else:
+        subprocess.Popen(["xdg-open", folder])
+
+
+class GradeJob:
+    """Grading a folder you chose, in the background, one job at a time."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.thread = None
+        self.stop = False
+        self.info = {"running": False}
+
+    def state(self) -> dict:
+        with self.lock:
+            return dict(self.info)
+
+    def start(self, path: str, state_dir: str):
+        from . import grade
+        with self.lock:
+            if self.thread and self.thread.is_alive():
+                raise engine.Busy("Already grading a folder.")
+            if not os.path.isdir(path):
+                raise ValueError(f"Not a folder: {path}")
+            self.stop = False
+            self.info = {"running": True, "path": path, "done": 0, "total": 0, "where": "", "result": None, "error": None}
+
+        def progress(done, total, where):
+            with self.lock:
+                self.info.update(done=done, total=total, where=where)
+
+        def run():
+            try:
+                res = grade.grade_tree(path, state_dir, progress, lambda: self.stop)
+                with self.lock:
+                    self.info.update(running=False, result=res)
+            except Exception as e:
+                log.warning("grading %s: %s", path, e)
+                with self.lock:
+                    self.info.update(running=False, error=str(e))
+        self.thread = threading.Thread(target=run, name="grade-folder", daemon=True)
+        self.thread.start()
+
+    def cancel(self):
+        self.stop = True
 
 
 def make_handler(app: App):
@@ -228,6 +361,22 @@ def make_handler(app: App):
                     with open(os.path.join(STATIC, "index.html"), "rb") as f:
                         page = f.read().replace(b"{{TOKEN}}", app.token.encode())
                     self._send(200, page, "text/html; charset=utf-8")
+                elif path in ("/frames", "/frames.html"):
+                    with open(os.path.join(STATIC, "frames.html"), "rb") as f:
+                        page = f.read().replace(b"{{TOKEN}}", app.token.encode())
+                    self._send(200, page, "text/html; charset=utf-8")
+                elif path == "/api/grades":
+                    try:
+                        self._json(200, app.grades(query))
+                    except ValueError as e:
+                        self._json(404, {"error": str(e)})
+                elif path == "/api/report":
+                    self._send(200, app.report_html(query), "text/html; charset=utf-8")
+                elif path == "/api/preview":
+                    try:
+                        self._send(200, app.preview(query), "image/png")
+                    except (ValueError, OSError) as e:
+                        self._json(404, {"error": str(e)})
                 elif path == "/icon.svg":
                     with open(os.path.join(STATIC, "icon.svg"), "rb") as f:
                         self._send(200, f.read(), "image/svg+xml")
@@ -270,6 +419,17 @@ def make_handler(app: App):
                     self._json(200, app.find_shares(body))
                 elif path == "/api/check-folder":
                     self._json(200, app.check_folder(body))
+                elif path == "/api/open-folder":
+                    self._json(200, app.open_folder(body))
+                elif path == "/api/pick-folder":
+                    self._json(200, app.pick_folder(body))
+                elif path == "/api/grade-folder":
+                    self._json(200, app.grade_folder(body))
+                elif path == "/api/grade-stop":
+                    app.job.cancel()
+                    self._json(200, {"ok": True})
+                elif path == "/api/forget":
+                    self._json(200, app.forget(body))
                 elif path == "/api/test-notify":
                     self._json(200, app.test_notify(body))
                 else:

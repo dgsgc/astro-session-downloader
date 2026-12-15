@@ -75,7 +75,7 @@ Set-Content -Path (Join-Path $Stage "VERSION") -Value $Version -Encoding ascii
 Set-Content -Path (Join-Path $Stage "BUILD") -Value "$Build".Trim() -Encoding ascii
 
 # Check it works before packing it.
-& $Py -s -B -c "import asd.__main__, asd.web, asd.engine, asdwin.tray, asdwin.window, smbprotocol, spnego, cryptography, pystray, PIL, webview, clr; print('imports OK, downloader', asd.__version__)"
+& $Py -s -B -c "import asd.__main__, asd.web, asd.engine, asd.grade, numpy, asdwin.tray, asdwin.window, smbprotocol, spnego, cryptography, pystray, PIL, webview, clr; print('imports OK, downloader', asd.__version__)"
 if ($LASTEXITCODE -ne 0) { throw "the bundled Python can't import everything" }
 & $Py -s -B -m asdwin.tray --check
 if ($LASTEXITCODE -ne 0) { throw "the tray menu check failed" }

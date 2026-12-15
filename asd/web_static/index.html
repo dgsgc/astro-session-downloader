@@ -54,6 +54,9 @@ button {
   border-radius: 8px; padding: 8px 14px; cursor: pointer;
 }
 button:hover { border-color: var(--muted); }
+a.button { font: inherit; color: var(--text); background: var(--btn); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 14px; text-decoration: none; display: inline-block; }
+a.button:hover { border-color: var(--muted); }
 button.primary { background: var(--green); border-color: var(--green); color: #08110b; font-weight: 600; }
 button.danger { color: var(--red-lt); }
 button:disabled { opacity: .5; cursor: default; }
@@ -128,6 +131,7 @@ code { font-size: 13px; }
     <button class="primary" id="btn-run">Download now</button>
     <button id="btn-check">Check (copy nothing)</button>
     <button class="danger hidden" id="btn-stop">Stop</button>
+    <a class="button hidden" id="btn-quality" href="/frames">Frame quality</a>
     <button id="btn-log">Show log</button>
   </div>
   <div id="check-out" class="hidden" style="margin-top:12px"></div>
@@ -149,6 +153,8 @@ code { font-size: 13px; }
   <div class="hint">Use <code>{project}</code> (the mosaic, for a panel), <code>{target}</code>, <code>{filter}</code> (mono cameras), <code>{scope}</code>, <code>{rig}</code>, <code>{night}</code>, <code>{year}</code>, <code>{month}</code>. Example: <span id="layout-example"></span></div>
   <label class="inline"><input type="checkbox" id="copy_flats"> Also copy flats and dark flats</label>
   <div class="hint">They go into a <code>Flats</code> folder (or <code>Dark Flats</code>) inside each session the rig shot that night. Darks and bias frames are never copied.</div>
+  <label class="inline"><input type="checkbox" id="copy_grade"> Grade the frames</label>
+  <div class="hint">Measures the stars in each light frame copied, adds the guiding from Astro Rig Monitor if it's running, and flags frames spoilt by cloud, wind or lost guiding. They're listed in the alert and in <code>grades.csv</code> in each session folder. Nothing is deleted or moved.</div>
   <div class="row">
     <div><label for="min_free_gb">Keep this much space free (GB)</label><input type="number" id="min_free_gb" min="0" step="1"></div>
   </div>
@@ -193,6 +199,8 @@ code { font-size: 13px; }
   <label for="discord_webhook">Discord channel webhook (optional)</label>
   <input type="text" id="discord_webhook" placeholder="https://discord.com/api/webhooks/…">
   <label class="inline"><input type="checkbox" id="only_problems"> Phone and Discord only when something needs a look</label>
+  <label class="inline"><input type="checkbox" id="attach_report"> Attach the Frame quality report</label>
+  <div class="hint">The morning's report as a web page you can open on your phone, with small previews of the frames to check. It goes through ntfy's or Discord's servers like the alert itself.</div>
   <div class="row">
     <div><label for="rig_low_gb">Remind me to clear a device below (GB free)</label><input type="number" id="rig_low_gb" min="0" step="1"></div>
   </div>
@@ -280,6 +288,7 @@ function renderStatus() {
   $("btn-run").disabled = s.running || s.problems.length > 0;
   $("btn-check").disabled = s.running || s.problems.length > 0;
   $("btn-stop").classList.toggle("hidden", !s.running || s.check_running);
+  $("btn-quality").classList.toggle("hidden", !s.config.copy.grade);
   if (s.running) {
     $("st-title").textContent = s.check_running ? "Checking…" : "Downloading…";
     $("st-when").textContent = s.progress || "";
@@ -364,6 +373,7 @@ function fillForm(c) {
   $("schedule_catchup").value = c.schedule.catchup_until.padStart(5, "0");
   $("quiet_minutes").value = c.wait.quiet_minutes;
   $("copy_flats").checked = c.copy.flats;
+  $("copy_grade").checked = c.copy.grade;
   $("schedule_early").checked = c.schedule.early;
   $("schedule_plan_signal").checked = c.schedule.plan_signal;
   $("schedule_lat").value = c.schedule.latitude ?? "";
@@ -373,6 +383,7 @@ function fillForm(c) {
   $("ntfy_url").value = c.notify.ntfy_url;
   $("discord_webhook").value = c.notify.discord_webhook;
   $("only_problems").checked = c.notify.only_problems;
+  $("attach_report").checked = c.notify.attach_report;
   $("rig_low_gb").value = c.notify.rig_low_gb;
   $("check_updates").checked = c.notify.check_updates;
   $("rigs").innerHTML = "";
@@ -429,6 +440,7 @@ function readForm() {
   c.schedule.catchup_until = $("schedule_catchup").value || "18:00";
   c.wait.quiet_minutes = Number($("quiet_minutes").value || 0);
   c.copy.flats = $("copy_flats").checked;
+  c.copy.grade = $("copy_grade").checked;
   c.schedule.early = $("schedule_early").checked;
   c.schedule.plan_signal = $("schedule_plan_signal").checked;
   const num = (id) => { const v = $(id).value.trim(); return v === "" ? null : Number(v); };
@@ -438,6 +450,7 @@ function readForm() {
   c.notify.ntfy_url = $("ntfy_url").value.trim();
   c.notify.discord_webhook = $("discord_webhook").value.trim();
   c.notify.only_problems = $("only_problems").checked;
+  c.notify.attach_report = $("attach_report").checked;
   c.notify.rig_low_gb = Number($("rig_low_gb").value || 0);
   c.notify.check_updates = $("check_updates").checked;
   c.rig = [...document.querySelectorAll("#rigs .rig")].map(el => {
