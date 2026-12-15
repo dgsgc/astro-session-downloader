@@ -90,6 +90,7 @@ build_one() {
   rsync -a --exclude __pycache__ $repo/asd "$res/"
   cp $repo/config.example.toml "$res/"
   [[ -f $repo/LICENSE ]] && cp $repo/LICENSE "$res/"
+  [[ -f $repo/THIRD-PARTY-NOTICES.txt ]] && cp $repo/THIRD-PARTY-NOTICES.txt "$res/"
   $run "$py" -m compileall -q -j 0 "$res/asd" "$lib" >/dev/null || true   # no writes needed at run time
   # Check it imports before packing it.
   PYTHONPATH="$res" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 $run "$py" -c \

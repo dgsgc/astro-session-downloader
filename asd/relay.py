@@ -8,7 +8,7 @@ ASIAIR's guiding through its own place, and this app listens there instead.
 
 The monitor announces itself by Bonjour (_arm._tcp, with relay=1 in its TXT record) and lists its
 relays at GET /api/relay:
-    [{"rig": "sqa55", "asiair": "192.168.1.228", "4400": 14400, "4700": 14700}, ...]
+    [{"rig": "refractor", "asiair": "192.168.1.50", "4400": 14400, "4700": 14700}, ...]
 It only answers computers on the home network. Everything here is stdlib: a one-shot mDNS query
 and one small HTTP request, repeated every few minutes at most.
 

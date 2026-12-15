@@ -143,4 +143,4 @@ The tests build fake ASIAIR folders (and, on a Mac, a temporary exFAT disk) and 
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). Use it, change it, share it.
+MIT: see [LICENSE](LICENSE). Use it, change it, share it. The apps bundle Python and a few open-source packages under their own licences: see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) (`tools/make_notices.py` remakes it).

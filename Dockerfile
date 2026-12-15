@@ -12,6 +12,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
 COPY asd ./asd
+COPY LICENSE THIRD-PARTY-NOTICES.txt ./
 
 # /config: settings, history and logs. /frames: where the frames go (your NAS share).
 # The page listens on every address and takes changes from other computers: inside a container

@@ -1,4 +1,6 @@
 *
 !asd
 !requirements.txt
+!LICENSE
+!THIRD-PARTY-NOTICES.txt
 asd/**/__pycache__

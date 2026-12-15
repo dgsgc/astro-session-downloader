@@ -66,6 +66,7 @@ Set-Content -Path (Join-Path $Stage "python\Lib\site-packages\astro-session-down
 Copy-Item (Join-Path $PSScriptRoot "icon.ico") (Join-Path $Stage "icon.ico")
 Copy-Item (Join-Path $Root "config.example.toml") (Join-Path $Stage "config.example.toml")
 if (Test-Path (Join-Path $Root "LICENSE")) { Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Stage "LICENSE.txt") }
+if (Test-Path (Join-Path $Root "THIRD-PARTY-NOTICES.txt")) { Copy-Item (Join-Path $Root "THIRD-PARTY-NOTICES.txt") $Stage }
 
 $Version = (Get-Content (Join-Path $PSScriptRoot "VERSION")).Trim()
 if (-not $Build) { $Build = (git -C $Root rev-list --count HEAD 2>$null) }

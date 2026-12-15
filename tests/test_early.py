@@ -207,13 +207,13 @@ class PlanEnd(unittest.TestCase):
         try:
             with mock.patch.object(planwatch, "ROUTINE_S", 0.3), mock.patch.object(planwatch, "STAGGER_S", 0.2), \
                     self.assertLogs("asd.planwatch", "INFO") as logs:
-                pw.watch({"rc6": "10.0.0.5"})
-                self.assertTrue(wait_for(lambda: pw.get("rc6").connected))
+                pw.watch({"newton": "10.0.0.5"})
+                self.assertTrue(wait_for(lambda: pw.get("newton").connected))
                 time.sleep(1.5)                           # several drops on each link
-                self.assertTrue(pw.get("rc6").connected)
+                self.assertTrue(pw.get("newton").connected)
                 send("StartGuiding", "GuideStep")
                 send("LoopingExposuresStopped")
-                self.assertTrue(wait_for(lambda: pw.get("rc6").plan_ended))
+                self.assertTrue(wait_for(lambda: pw.get("newton").plan_ended))
             self.assertEqual(sum("listening to" in m for m in logs.output), 1, logs.output)
             self.assertFalse([m for m in logs.output if "stopped hearing" in m])
             self.assertEqual(sum("plan finished" in m for m in logs.output), 1, "heard on both links, used once")
@@ -261,50 +261,50 @@ class Relay(unittest.TestCase):
     def test_find(self):
         t = [0.0]
         calls = []
-        table = [{"rig": "sqa55", "asiair": "192.168.1.228", "4400": 14400, "4700": 14700},
-                 {"rig": "rc6", "asiair": "192.168.1.205", "4400": 14401, "4700": 14701}, "junk"]
+        table = [{"rig": "refractor", "asiair": "192.168.1.50", "4400": 14400, "4700": 14700},
+                 {"rig": "newton", "asiair": "192.168.1.51", "4400": 14401, "4700": 14701}, "junk"]
         def fetch(addr, port):
             calls.append((addr, port))
-            return table if addr == "192.168.1.198" else []
-        r = relay.Relays(browse=lambda: [("192.168.1.198", 8080)], fetch=fetch, now=lambda: t[0],
+            return table if addr == "192.168.1.10" else []
+        r = relay.Relays(browse=lambda: [("192.168.1.10", 8080)], fetch=fetch, now=lambda: t[0],
                          scan=lambda: self.fail("no scan when Bonjour found it"))
-        self.assertEqual(r.find("192.168.1.205"), ("192.168.1.198", 14401))
-        self.assertIsNone(r.find("192.168.1.65"))
+        self.assertEqual(r.find("192.168.1.51"), ("192.168.1.10", 14401))
+        self.assertIsNone(r.find("192.168.1.52"))
         self.assertEqual(len(calls), 2, "the monitor found and this computer, once")
         t[0] = relay.CACHE_S + 1
-        r.find("192.168.1.228")
+        r.find("192.168.1.50")
         self.assertEqual(len(calls), 4, "looks again after a while")
         r.forget()
-        r.find("192.168.1.228")
+        r.find("192.168.1.50")
         self.assertEqual(len(calls), 6)
 
     def test_scan_when_bonjour_finds_nothing(self):
         """Windows Firewall and Docker bridges stop Bonjour answers: look round the network."""
         t, scans, calls = [0.0], [], []
-        table = [{"rig": "rc6", "asiair": "192.168.1.205", "4400": 14401, "4700": 14701}]
+        table = [{"rig": "newton", "asiair": "192.168.1.51", "4400": 14401, "4700": 14701}]
         def fetch(addr, port):
             calls.append(addr)
-            return table if addr == "192.168.1.198" else []
+            return table if addr == "192.168.1.10" else []
         def scan():
             scans.append(t[0])
-            return [("192.168.1.1", 8080), ("192.168.1.198", 8080)]
+            return [("192.168.1.1", 8080), ("192.168.1.10", 8080)]
         r = relay.Relays(browse=lambda: [], fetch=fetch, now=lambda: t[0], scan=scan)
-        self.assertEqual(r.find("192.168.1.205"), ("192.168.1.198", 14401))
+        self.assertEqual(r.find("192.168.1.51"), ("192.168.1.10", 14401))
         self.assertEqual(len(scans), 1)
         t[0] = relay.CACHE_S + 1
         calls.clear()
-        self.assertEqual(r.find("192.168.1.205"), ("192.168.1.198", 14401))
+        self.assertEqual(r.find("192.168.1.51"), ("192.168.1.10", 14401))
         self.assertEqual(len(scans), 1, "remembers where the monitor is")
-        self.assertIn("192.168.1.198", calls)
+        self.assertIn("192.168.1.10", calls)
         none = relay.Relays(browse=lambda: [], fetch=lambda a, p: [], now=lambda: t[0], scan=scan)
         scans.clear()
-        none.find("192.168.1.205")
+        none.find("192.168.1.51")
         none.forget()
-        none.find("192.168.1.205")
+        none.find("192.168.1.51")
         self.assertEqual(len(scans), 1, "no monitor: look round at most every few hours")
         t[0] += relay.SCAN_S
         none.forget()
-        none.find("192.168.1.205")
+        none.find("192.168.1.51")
         self.assertEqual(len(scans), 2)
 
 
