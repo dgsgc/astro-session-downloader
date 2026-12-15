@@ -63,6 +63,17 @@ class Coverage(unittest.TestCase):
         self.assertEqual(f[0]["nights"], {"2026-12-14": {"Ha": [2, 600.0]}, "2026-12-15": {"OIII": [1, 300.0]}})
         self.assertEqual(f[0]["asiair_angle"], 93.0)
 
+    def test_flips_and_unsolved_frames_join_solved_ones(self):
+        base = {"rig": "r", "target": "IC 5070", "w": 0.9, "h": 0.9, "filter": "Ha", "seconds": 300.0,
+                "night": "2026-12-14"}
+        idx = {"a": {**base, "ra": 312.65, "dec": 44.35, "angle": 87.3, "solved": True},
+               "b": {**base, "ra": 312.65, "dec": 44.35, "angle": 267.0, "solved": True},     # meridian flip
+               "c": {**base, "ra": 312.89, "dec": 44.46, "angle": None, "asiair_angle": 93.0, "solved": False}}
+        f = coverage.fields(idx)
+        self.assertEqual(len(f), 1)
+        self.assertEqual((f[0]["ra"], f[0]["solved"], f[0]["nights"]["2026-12-14"]["Ha"][0]), (312.65, True, 3))
+        self.assertNotIn("asiair_angle", f[0])
+
     def test_write(self):
         with tempfile.TemporaryDirectory() as state:
             coverage.note(state, {"a": coverage.frame_record(self.frame("Light_a.fit"), "102ED", "NGC 7000")})

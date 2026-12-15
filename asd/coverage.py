@@ -164,12 +164,18 @@ def _sep(a, b) -> float:
 
 
 def _ang(r):
-    return r.get("angle") if r.get("angle") is not None else r.get("asiair_angle")
+    """Position angle east of north: the solve's, else from the ASIAIR's camera angle (180 - ROTATOR)."""
+    if r.get("angle") is not None:
+        return r["angle"]
+    if r.get("asiair_angle") is not None:
+        return (180 - r["asiair_angle"]) % 360
+    return None
 
 
 def fields(idx: Dict[str, dict]) -> List[dict]:
     """Group frames into fields: same rig and target, centres within a tenth of the smaller side
-    (half a degree when the size isn't known) and angles within 5 degrees."""
+    (three tenths if either is unsolved, as the mount's position can be 0.2 degrees out; half a
+    degree when the size isn't known) and angles within 5 degrees, a half turn counting as the same."""
     out: List[dict] = []
     for r in sorted(idx.values(), key=lambda r: (r.get("rig", ""), r.get("target", ""), r.get("night", ""))):
         match = None
@@ -177,11 +183,12 @@ def fields(idx: Dict[str, dict]) -> List[dict]:
             if f["rig"] != r.get("rig") or f["target"] != r.get("target"):
                 continue
             sides = [v for v in (f.get("w"), f.get("h"), r.get("w"), r.get("h")) if v]
-            tol = 0.1 * min(sides) if sides else 0.5
+            loose = not (f.get("solved") and r.get("solved"))
+            tol = (0.3 if loose else 0.1) * min(sides) if sides else 0.5
             if _sep((f["ra"], f["dec"]), (r["ra"], r["dec"])) > tol:
                 continue
             a1, a2 = _ang(f), _ang(r)
-            if a1 is not None and a2 is not None and abs((a1 - a2 + 180) % 360 - 180) > 5:
+            if a1 is not None and a2 is not None and abs((a1 - a2 + 90) % 180 - 90) > 5:
                 continue
             match = f
             break
@@ -192,13 +199,16 @@ def fields(idx: Dict[str, dict]) -> List[dict]:
                 match["asiair_angle"] = r["asiair_angle"]
             match["nights"], match["_n"] = {}, 0
             out.append(match)
-        else:
+        elif r.get("solved") and not match.get("solved"):        # a solve beats the mount's position
+            match.update(ra=r["ra"], dec=r["dec"], angle=r.get("angle"), w=r.get("w"), h=r.get("h"),
+                         solved=True, _n=0)
+            match.pop("asiair_angle", None)
+        elif bool(r.get("solved")) == bool(match.get("solved")):
             n = match["_n"]                                   # centre: running mean of the frames
             match["ra"] = round((match["ra"] * n + r["ra"]) / (n + 1), 5)
             match["dec"] = round((match["dec"] * n + r["dec"]) / (n + 1), 5)
-            if r.get("solved") and not match.get("solved"):
-                match.update(angle=r.get("angle"), w=r.get("w"), h=r.get("h"), solved=True)
-        match["_n"] += 1
+        if bool(r.get("solved")) == bool(match.get("solved")):
+            match["_n"] += 1
         tally = match["nights"].setdefault(r.get("night") or "", {}).setdefault(r.get("filter") or "", [0, 0])
         tally[0] += 1
         tally[1] = round(tally[1] + (r.get("seconds") or 0), 1)
