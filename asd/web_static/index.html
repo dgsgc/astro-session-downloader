@@ -7,7 +7,9 @@
 <link rel="icon" href="/icon.svg">
 <style>
 :root {
-  /* colours from the tools' shared design (dgsgc.github.io design/suite.css) */
+  /* colours from the tools' shared design (dgsgc.github.io design/suite.css); violet is this tool's own.
+     Green, amber and red only ever mean fine, look and failed. */
+  --accent: #a98bf0; --on-accent: #140d26; --panel2: #1d2229;
   --bg: #0f1216; --row: #171b21; --line: #2a3038; --field: #12161b; --btn: #1d2229;
   --text: #e6e9ee; --text2: #a9b2bf; --muted: #8a94a3;
   --green: #4fb06d; --green-lt: #6fcf87; --amber: #e0a440; --amber-lt: #fac775; --red: #e5534b; --red-lt: #f7c1c1;
@@ -28,58 +30,72 @@ footer { flex: none; padding: 10px 16px; background: var(--row); border-top: 1px
 footer .wrap { display: flex; align-items: center; gap: 12px; }
 footer .about { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 footer a, .hint a { color: var(--text2); }
-.tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 6px; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 4px; scrollbar-width: none; }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
-  padding: 9px 12px 10px; color: var(--text2); white-space: nowrap; }
+  padding: 0 12px; min-height: 44px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .tabs button:hover { color: var(--text); }
-.tabs button.on { color: var(--text); border-bottom-color: var(--green); }
-h1 { font-size: 20px; margin: 14px 0 2px; display: flex; align-items: center; gap: 10px; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+h1 { font-size: 18px; font-weight: 700; color: var(--accent); margin: 14px 0 2px; display: flex; align-items: center; gap: 10px; }
 h1 img { width: 26px; height: 26px; }
-h2 { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); margin: 0 0 12px; }
+h2 { font-size: 15px; font-weight: 650; color: var(--text2); margin: 0 0 12px; }
 p { margin: 6px 0; }
-.lead { color: var(--text2); margin: 0 0 18px; }
+.lead { color: var(--muted); font-size: 14px; margin: 0 4px 18px; }
 .hint { color: var(--muted); font-size: 13px; }
-section { background: var(--row); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+section { background: var(--row); border-radius: 14px; padding: 18px; margin: 0 0 14px; }
 label { display: block; font-size: 13px; color: var(--text2); margin: 12px 0 4px; }
-label.inline { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 15px; margin: 10px 0; }
+label.inline { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--text); font-size: 15px; margin: 6px 0; cursor: pointer; }
+/* On/off settings are switches */
+input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 28px; margin: 0;
+  border-radius: 14px; background: #3a424d; position: relative; cursor: pointer; transition: background .15s; }
+input[type=checkbox]::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px;
+  border-radius: 50%; background: #fff; transition: transform .15s; }
+input[type=checkbox]:checked { background: var(--green); }
+input[type=checkbox]:checked::after { transform: translateX(18px); }
 input[type=text], input[type=password], input[type=number], input[type=time], select {
-  width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line);
+  width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
   background: var(--field); color: var(--text); font: inherit;
 }
-input:focus { outline: 2px solid var(--green); outline-offset: -1px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
 button {
   font: inherit; color: var(--text); background: var(--btn); border: 1px solid var(--line);
-  border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  border-radius: 10px; min-height: 44px; padding: 8px 16px; font-weight: 600; cursor: pointer;
 }
 button:hover { border-color: var(--muted); }
 a.button { font: inherit; color: var(--text); background: var(--btn); border: 1px solid var(--line);
-  border-radius: 8px; padding: 8px 14px; text-decoration: none; display: inline-block; }
+  border-radius: 10px; min-height: 44px; padding: 8px 16px; font-weight: 600; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; }
 a.button:hover { border-color: var(--muted); }
-button.primary { background: var(--green); border-color: var(--green); color: #08110b; font-weight: 600; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover { filter: brightness(1.08); }
+button.stop { background: none; border: 2px solid var(--red); color: var(--red-lt); }
+.actions { display: grid; gap: 10px; margin-top: 18px; }
+.actions .primary, .actions .stop { min-height: 54px; font-size: 17px; border-radius: 12px; }
 button.danger { color: var(--red-lt); }
 button:disabled { opacity: .5; cursor: default; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .status { display: flex; gap: 12px; align-items: flex-start; }
-.dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--muted); }
+.dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 9px; flex: none; background: var(--muted); }
 .dot.ok, .dot.idle { background: var(--green); }
 .dot.partial { background: var(--amber); }
 .dot.failed { background: var(--red); }
 .dot.running { background: var(--green-lt); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
-.status .title { font-weight: 600; font-size: 17px; }
+.status .title { font-weight: 700; font-size: 24px; line-height: 1.2; letter-spacing: -.01em; }
 .status ul { margin: 6px 0 0; padding-left: 18px; color: var(--text2); }
-.rig { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; }
+.rig { background: var(--panel2); border-radius: 12px; padding: 14px; margin: 0 0 10px; }
 .rig-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rig-head strong { font-size: 16px; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #2a2316; color: var(--amber-lt); margin-right: 8px; }
 .shares { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.shares button { padding: 4px 10px; font-size: 13px; }
+.shares button { min-height: 40px; padding: 4px 12px; font-size: 14px; }
+.rig button { background: var(--row); }
 .msg { margin-top: 8px; font-size: 13px; }
 .msg.bad { color: var(--red-lt); }
 .msg.good { color: var(--green-lt); }
-.banner { border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; background: #2a2316; color: var(--amber-lt); }
+.banner { border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; background: #2a2316; color: var(--amber-lt); }
 .banner.bad { background: #2c1717; color: var(--red-lt); }
 .banner.update { background: #14261b; color: var(--green-lt); }
 .banner.update a { color: inherit; font-weight: 600; }
@@ -88,9 +104,14 @@ td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(
 th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
 pre { white-space: pre-wrap; word-break: break-word; background: var(--field); border-radius: 8px; padding: 10px; font-size: 12px; max-height: 360px; overflow: auto; }
 .plan td:nth-child(2), .plan td:nth-child(3) { text-align: right; }
-details summary { cursor: pointer; color: var(--text2); }
+details summary { cursor: pointer; color: var(--text2); font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 8px; list-style: none; }
+details summary::-webkit-details-marker { display: none; }
+details summary::before { content: "›"; font-size: 20px; line-height: 1; color: var(--muted); transition: transform .15s; }
+details[open] > summary::before { transform: rotate(90deg); }
 #save-msg { margin-top: 0; }
 #btn-save { min-width: 160px; }
+/* Nothing to save on Status and History, so Save only shows there when changes are waiting */
+footer.nosave:not(.dirty) #btn-save { display: none; }
 footer.dirty { border-top-color: var(--amber); }
 footer.dirty #save-msg { color: var(--amber-lt); }
 footer.dirty #btn-save { box-shadow: 0 0 0 3px rgba(224,164,64,.45); }
@@ -115,10 +136,7 @@ code { font-size: 13px; }
 <div id="banners"></div>
 
 <div data-tab="status">
-<p class="lead">Copies last night's light frames (and flats, if you like) off your ASIAIRs (or Seestar, StellarMate and others) every morning, or as soon as imaging is over, checks every copy and tells you what arrived. It only reads from them: nothing on them is ever deleted or changed.</p>
-
 <section id="status-section">
-  <h2>Status</h2>
   <div class="status">
     <div id="dot" class="dot"></div>
     <div style="flex:1">
@@ -127,16 +145,21 @@ code { font-size: 13px; }
       <ul id="st-lines"></ul>
     </div>
   </div>
-  <div class="buttons">
+  <div class="actions">
     <button class="primary" id="btn-run">Download now</button>
-    <button id="btn-check">Check (copy nothing)</button>
-    <button class="danger hidden" id="btn-stop">Stop</button>
+    <button class="stop hidden" id="btn-stop">Stop</button>
     <a class="button hidden" id="btn-quality" href="/frames">Frame quality</a>
-    <button id="btn-log">Show log</button>
   </div>
-  <div id="check-out" class="hidden" style="margin-top:12px"></div>
-  <pre id="log" class="hidden"></pre>
+  <details style="margin-top:8px"><summary>More</summary>
+    <div class="buttons" style="margin-top:4px">
+      <button id="btn-check">Check (copy nothing)</button>
+      <button id="btn-log">Show log</button>
+    </div>
+    <div id="check-out" class="hidden" style="margin-top:12px"></div>
+    <pre id="log" class="hidden"></pre>
+  </details>
 </section>
+<p class="lead">Copies last night's light frames (and flats, if you like) off your ASIAIRs (or Seestar, StellarMate and others) every morning, or as soon as imaging is over, checks every copy and tells you what arrived. It only reads from them: nothing on them is ever deleted or changed.</p>
 </div>
 
 <form id="settings" autocomplete="off">
@@ -176,7 +199,7 @@ code { font-size: 13px; }
     <div><label for="schedule_at">Time</label><input type="time" id="schedule_at"></div>
     <div><label for="schedule_catchup">Catch up until</label><input type="time" id="schedule_catchup"></div>
   </div>
-  <p class="hint">If this computer is off or asleep at that time, the download runs when it's back, until the catch-up time. It waits until every rig's frames have stopped changing for <input type="number" id="quiet_minutes" min="0" step="1" style="width:64px;padding:3px 6px"> minutes, so a frame still being saved is never copied.</p>
+  <p class="hint">If this computer is off or asleep at that time, the download runs when it's back, until the catch-up time. It waits until every rig's frames have stopped changing for <input type="number" id="quiet_minutes" min="0" step="1" style="width:64px;min-height:36px;padding:3px 8px"> minutes, so a frame still being saved is never copied.</p>
   <label class="inline"><input type="checkbox" id="schedule_early"> Start as soon as imaging is over</label>
   <div id="early-opts">
     <label class="inline"><input type="checkbox" id="schedule_plan_signal"> Hear when each ASIAIR's plan ends, through Astro Rig Monitor's relay if one is running (otherwise dawn)</label>
@@ -195,7 +218,8 @@ code { font-size: 13px; }
   <label class="inline"><input type="checkbox" id="notify_desktop"> Alert on this computer</label>
   <label for="ntfy_url">Phone alert with the free ntfy app (optional)</label>
   <input type="text" id="ntfy_url" placeholder="https://ntfy.sh/your-long-random-topic">
-  <div class="hint">Install ntfy on your phone and subscribe to the same topic. Anyone who knows the topic can read it, so make it long and random. <button type="button" id="btn-ntfy-topic" style="padding:2px 8px;font-size:12px">Make one</button></div>
+  <div class="hint">Install ntfy on your phone and subscribe to the same topic. Anyone who knows the topic can read it, so make it long and random.</div>
+  <div class="buttons" style="margin-top:8px"><button type="button" id="btn-ntfy-topic">Make a topic</button></div>
   <label for="discord_webhook">Discord channel webhook (optional)</label>
   <input type="text" id="discord_webhook" placeholder="https://discord.com/api/webhooks/…">
   <label class="inline"><input type="checkbox" id="only_problems"> Phone and Discord only when something needs a look</label>
@@ -288,6 +312,7 @@ function renderStatus() {
   $("btn-run").disabled = s.running || s.problems.length > 0;
   $("btn-check").disabled = s.running || s.problems.length > 0;
   $("btn-stop").classList.toggle("hidden", !s.running || s.check_running);
+  $("btn-run").classList.toggle("hidden", s.running && !s.check_running);
   $("btn-quality").classList.toggle("hidden", !s.config.copy.grade);
   if (s.running) {
     $("st-title").textContent = s.check_running ? "Checking…" : "Downloading…";
@@ -657,6 +682,7 @@ function showTab(name) {
   if (!TABS.includes(name)) name = "status";
   document.querySelectorAll("[data-tab]").forEach(el => el.classList.toggle("hidden", el.dataset.tab !== name));
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.for === name));
+  $("footer").classList.toggle("nosave", name === "status" || name === "history");
   $("content").scrollTop = 0;
   history.replaceState(null, "", "#" + name);
 }
