@@ -29,6 +29,10 @@ BOX = 7                       # half-size of the box round each star, in binned 
 MAX_STARS = 400               # HFR and shape from the brightest unsaturated stars, at most this many
 
 
+HOT = 0.75                    # a "star" with this much of its light in one pixel is a hot pixel
+HOT_BAYER = 0.88              # colour cameras: a red star can put most of its light in the red pixel
+
+
 class NotAFrame(ValueError):
     pass
 
@@ -142,6 +146,12 @@ def measure(img, bayer: bool = False, saturation: float = 65535.0) -> Measure:
     ys, xs = ys + 1, xs + 1
     keep = (ys >= BOX) & (xs >= BOX) & (ys < r.shape[0] - BOX) & (xs < r.shape[1] - BOX)
     ys, xs = ys[keep], xs[keep]
+    # Hot pixels: a real star spreads over all four pixels of a bin, a hot pixel fills just one. Without
+    # this, cloud that hides the stars leaves thousands of tiny sharp "stars" and the frame looks fine.
+    top = np.maximum.reduce([img[2 * ys + i, 2 * xs + j] for i in (0, 1) for j in (0, 1)])
+    real = top - bg[ys, xs] / 4 < (HOT_BAYER if bayer else HOT) * r[ys, xs]
+    r[ys[~real], xs[~real]] = 0                      # nor do they widen a star they sit beside
+    ys, xs = ys[real], xs[real]
     m = Measure(stars=int(len(ys)), background=float(np.median(bg)) / 4, noise=noise / 2)
     if not len(ys):
         return m

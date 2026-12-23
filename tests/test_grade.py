@@ -152,6 +152,25 @@ class Guiding(unittest.TestCase):
         self.assertIsNone(guiding.matcher([])("2026-12-14T21:00:00", 120))
 
 
+class HotPixels(unittest.TestCase):
+    def spoil(self, img, n=400):
+        rng = np.random.default_rng(5)
+        img = np.array(img, dtype=np.float32)
+        img[rng.integers(0, img.shape[0], n), rng.integers(0, img.shape[1], n)] += 3000
+        return img
+
+    def test_hot_pixels_are_not_stars(self):
+        sky = np.random.default_rng(1).normal(1000, 10, (600, 800)).astype(np.float32)
+        self.assertLess(grade.measure(self.spoil(sky)).stars, 12)        # only the odd touching pair
+
+    def test_real_stars_still_count(self):
+        img = star_field(seed=3, w=800, h=600, n=120)
+        clean, hot = grade.measure(img), grade.measure(self.spoil(img))
+        self.assertGreater(clean.stars, 80)
+        self.assertLess(abs(hot.stars - clean.stars), 0.15 * clean.stars)
+        self.assertLess(abs(hot.hfr - clean.hfr), 0.1 * clean.hfr)
+
+
 class ByHand(unittest.TestCase):
     def make(self, d, nights=2, n=6):
         for night in range(nights):
