@@ -40,7 +40,7 @@ ZWO and ASIAIR are trademarks of Suzhou ZWO Co., Ltd. Seestar is a trademark of 
 
 ## What’s new in this version
 
-1.1.2: Grading frames is now an optional extra. New installs start with it off: tick “Also grade the frames” in the settings if you want it. If you’re updating, your setting is kept. Frame Quality is now under More in the menu. The settings page also says which devices are proven and which are still in testing.
+1.1.2: Grading frames is now an optional extra. New installs start with it off: tick “Also grade the frames” in the settings if you want it. If you’re updating, your setting is kept. Frame Quality is now under More in the menu. The settings page marks the devices that are still in testing.
 
 ## Product features (up to 20, 200 characters each)
 
