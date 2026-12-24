@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 DEFAULT_LAYOUT = "{target}_{scope}/{night}"
+_NIGHT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TIME = re.compile(r"^([01]?[0-9]|2[0-3]):([0-5][0-9])$")
 
 
@@ -27,6 +28,7 @@ class Rig:
     enabled: bool = True
     device: str = "asiair"      # asiair, seestar, ekos or other (see devices.py)
     folder: str = ""            # only read this folder inside the share (empty = all of it)
+    since: str = ""             # leave frames from nights before this one (YYYY-MM-DD) on the device; empty = copy all
 
     @property
     def scope_or_name(self) -> str:
@@ -151,6 +153,9 @@ def from_dict(raw: dict, path: str = "") -> Config:
         if r.device not in devices.DEVICES:
             raise ConfigError(f"{r.name}: unknown device '{r.device}' (use one of: {', '.join(devices.keys())})")
         r.folder = r.folder.strip().strip("/\\").replace("\\", "/")
+        r.since = str(r.since or "").strip()
+        if r.since and not _NIGHT.match(r.since):
+            raise ConfigError(f"{r.name}: '{r.since}' is not a date like 2026-12-24")
     cfg.download_root = os.path.expanduser(cfg.download_root)
     cfg.volume_path = os.path.expanduser(cfg.volume_path)
     for r in cfg.rigs:
@@ -205,7 +210,8 @@ def dumps(cfg: Config) -> str:
     for name, table in tables.items():
         lines += ["", f"[{name}]"] + [f"{k} = {_val(v)}" for k, v in table.items() if v is not None]
     for r in rigs:
-        lines += ["", "[[rig]]"] + [f"{k} = {_val(v)}" for k, v in r.items()]
+        # since only when it's set: versions before 1.2 refuse a setting they don't know.
+        lines += ["", "[[rig]]"] + [f"{k} = {_val(v)}" for k, v in r.items() if k != "since" or v]
     return "\n".join(lines) + "\n"
 
 

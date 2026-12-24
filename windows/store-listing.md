@@ -20,7 +20,7 @@ Last night’s frames, copied off your imaging computers and checked, before you
 
 Astro Session Downloader runs quietly in the background on your PC. Once imaging is over, or every morning at a time you choose, it copies the new light frames (and flats if you like) from each ZWO ASIAIR on your home network to your own drive. It sorts them into a folder per target and night, checks every copy and tells you what arrived: on your PC, and on your phone if you like.
 
-• Set up in a page: add your ASIAIRs and pick a folder. “Find shares” finds the right storage on each one, and “Check” shows exactly where each frame will go before anything is copied.
+• Set up in three steps: it finds your ASIAIRs, you choose a folder, and it copies last night. Nothing is copied until you’ve seen what it will be.
 • Safe for your data: it only ever reads from your devices. Nothing on them is deleted, moved or changed, and nothing on your drive is ever overwritten.
 • Checked: every frame is compared by checksum after copying. A Wi-Fi blip gets a retry, not a broken file.
 • Waits for the last frame: a frame still being saved is never copied half-finished.

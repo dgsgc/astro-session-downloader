@@ -14,7 +14,7 @@ Needs 64-bit Windows 10 or 11. (Proven on Windows 10; Windows 11 is still in tes
 
 1. **Download** `Astro-Session-Downloader-Setup.exe`. If your browser says it isn't commonly downloaded, choose **Keep** (in Edge: **… → Keep → Show more → Keep anyway**).
 2. **Run it.** It installs for you only, so it doesn't need an administrator. Windows may say it “protected your PC” because the installer isn't signed yet: choose **More info → Run anyway**.
-3. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
+3. **Set up:** the settings window opens by itself. With your ASIAIRs switched on, follow its three steps: find your ASIAIR, choose a folder, copy last night. (More in [Setting up](../README.md#setting-up).)
 
 If Windows Firewall asks, the downloader only needs **Private networks**.
 

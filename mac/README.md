@@ -10,7 +10,7 @@ Needs macOS 13 Ventura or later.
 
 1. **Download** the zip for your Mac: Apple Silicon (M1 and later) or Intel. Not sure which? Apple menu → About This Mac.
 2. **Unzip it and drag Astro Session Downloader into Applications**, then open it. It's signed and notarised by Apple, so it opens straight away.
-3. **Set up:** the settings window opens by itself. Add your ASIAIRs and your download folder, then **Save**.
+3. **Set up:** the settings window opens by itself. With your ASIAIRs switched on, follow its three steps: find your ASIAIR, choose a folder, copy last night. (More in [Setting up](../README.md#setting-up).)
 
 **Or with [Homebrew](https://brew.sh/):** `brew install --cask dgsgc/tap/astro-session-downloader` does steps 1 and 2 (it picks the right zip for your Mac), and `brew upgrade --cask astro-session-downloader` updates it. Then open it from Applications for step 3.
 

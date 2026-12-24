@@ -77,6 +77,7 @@ share = "EMMC Images"     # the ASIAIR's built-in storage; the settings page's "
 username = ""             # empty = guest, the ASIAIR default
 password = ""
 folder = ""               # only read this folder inside the share (empty = all of it), e.g. "MyWorks"
+# since = "2026-12-24"    # leave frames from nights before this date on the device (the first setup sets it)
 path = ""                 # advanced: read from this folder instead (a share this computer already mounted)
 enabled = true
 

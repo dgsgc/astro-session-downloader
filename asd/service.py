@@ -82,6 +82,11 @@ def due(cfg: config_mod.Config, last: Optional[dict], now: _dt.datetime) -> bool
     return False
 
 
+# The first copy, while someone watches: long enough to see that no frame is still being saved,
+# not the ten minutes that say a rig has finished for the night.
+FIRST_QUIET_S = 15
+
+
 class Service:
     def __init__(self, config_path: str, state_dir: str):
         self.config_path = config_path
@@ -97,6 +102,7 @@ class Service:
         store = bool(config_mod.windows_package())
         self.updates = updates.Checker(lambda: bool(self.cfg and self.cfg.notify.check_updates and not store))
         self.early_reason = ""
+        self.paused = False                 # while the first setup saves and starts its own copy
         self.clock = _dt.datetime.now       # injectable for the tests, with run_opts (the engine's sleep and now)
         self.run_opts: dict = {}
         self.reload()
@@ -148,7 +154,7 @@ class Service:
         return self.current is not None
 
     def start_run(self, check: bool = False, wait: bool = False,
-                  early_run: bool = False) -> Optional[engine.Result]:
+                  early_run: bool = False, first: bool = False) -> Optional[engine.Result]:
         """Start a download (or check) in the background. Raises engine.Busy if one is running."""
         with self.lock:
             if self.current is not None:
@@ -158,7 +164,8 @@ class Service:
             cfg = self.cfg
             run = engine.Run(cfg, self.state_dir, check=check,
                              notify=(lambda r: self._notify(cfg, r, early_run)), progress=self._progress,
-                             quiet_s=early.EARLY_QUIET_S if early_run else None, **self.run_opts)
+                             quiet_s=early.EARLY_QUIET_S if early_run else FIRST_QUIET_S if first else None,
+                             **self.run_opts)
             self.current = run
         result_box = {}
 
@@ -211,7 +218,7 @@ class Service:
         self.planwatch.watch({r.name: r.host for r in cfg.rigs
                               if r.enabled and r.host and devices.get(r.device).plan_signal}
                              if listen else {})
-        if not ready or self.running():
+        if not ready or self.running() or self.paused:
             return
         if due(cfg, self.last(), now):
             log.info("scheduled download starting")

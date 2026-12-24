@@ -38,14 +38,18 @@ astro-session-downloader .` in the app's folder.
      `id yourname` shows them (on a Synology often `1026:100`). The settings folder must belong to
      that user too.
    - the two folders from step 1.
-3. **Open the settings page** at `http://<your NAS>:8090` from any computer or phone at home, and
-   set it up as on the other versions:
-   - **Download folder:** `/frames` (the share, as the container sees it). Put `/frames` under
-     **External drive** too: it then refuses to download if the share isn't there, instead of
-     filling the container.
-   - **Your devices:** use their IP addresses. Names ending in `.local` (like `2600air.local`) and
-     the **Find devices** button only work when the container uses the host's network (below).
-   - **Alerts:** phone (ntfy) or Discord. “Alert on this computer” does nothing on a NAS.
+3. **Open the page** at `http://<your NAS>:8090` from any computer or phone at home, with your
+   ASIAIRs switched on, and follow its three steps:
+   - **Find your ASIAIR:** searching only works when the container uses the host's network (below).
+     Otherwise choose **Type its address** and use its IP address: names ending in `.local` (like
+     `2600air.local`) need the host's network too.
+   - **Choose where your frames go:** pick `/frames` (the share, as the container sees it) or a
+     folder inside it. It then refuses to download if the share isn't there, instead of filling the
+     container.
+   - **Copy last night:** it shows what it found, then copies it. Older nights stay on the ASIAIR
+     until you ask for them.
+4. **Alerts,** if you'd like them: phone (ntfy) or Discord, in the **Alerts** tab. “Alert on this
+   computer” does nothing on a NAS.
 
 With plain Docker instead of compose:
 

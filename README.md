@@ -2,7 +2,7 @@
 
 **Last night's frames, copied off your ASIAIRs and checked, before you've had breakfast.** Once imaging is over (or every morning at a set time) it copies the new light frames, and flats if you like, from each ASIAIR on your network to your own drive (a Seestar, StellarMate or Astroberry too: see [Other devices](#other-devices)), sorts them into a folder per target and night, checks every copy and tells you what arrived: on your computer, and on your phone if you like.
 
-- **Set up in a web page:** add your ASIAIRs, pick a folder, done. “Find shares” finds the right storage on each ASIAIR, and “Check” shows exactly where each frame will go before anything is copied.
+- **Set up in three steps:** it finds your ASIAIRs, you choose a folder, and it copies last night. Nothing is copied until you've seen what it will be.
 - **Safe for your data:** it only ever reads from the ASIAIRs. Nothing on them is deleted, moved or changed, and nothing on your drive is ever overwritten.
 - **Every copy checked:** each frame is checked by SHA-256 after copying, and read back from your drive before it's put in place. A Wi-Fi blip gets a retry, not a broken file.
 - **Waits for the last frame:** it starts once frames have stopped changing, so a frame still being saved is never copied half-finished.
@@ -57,14 +57,26 @@ Run it on a computer that's on, or wakes up, in the morning, on the same network
 
 ## Setting up
 
-On the settings page:
+The first time you open it, there are three steps. Switch your ASIAIRs on first.
+
+1. **Find your ASIAIR.** It searches your home network by itself. Untick any you don't want, and give each a name: it's used in the folder names. If nothing is found, check it's joined to your home Wi-Fi, or choose **Type its address** (it's in the ASIAIR app, or your router).
+2. **Choose where your frames go.** If the folder is on an external drive, it notices, and copies nothing while that drive is unplugged.
+3. **Copy last night.** It shows how many frames it found, of which target, and how big they are. Then one button copies them.
+
+That's all: from then on it copies new frames every morning at 08:00. If the computer is off or asleep then, it catches up when it's back, until 18:00.
+
+**Older nights.** The first copy takes only the latest night on each device. Older ones stay on the device, and the morning downloads leave them there too, until you choose **Copy the older nights too** at the end. To do that later, clear **Leave frames from nights before this date on the device** under **More** for each device in **Devices**, then **Save** and **Download now**.
+
+### All the settings
+
+**Set everything up by hand instead** skips the three steps. Everything is in the settings page's tabs, to change whenever you like:
 
 1. **Where the frames go:** your download folder. If it's on an external drive, put the drive under **External drive** (the page suggests it), so nothing is downloaded while the drive is unplugged.
 2. **Your devices:** click **Find devices** (with your ASIAIRs switched on) and click each one it finds, or **Add one by hand** with the address from the ASIAIR app or your router. For something other than an ASIAIR, pick it under **Device**. Give each a name and a short telescope name for the folders, and a fixed address in your router if you can. Click **Find shares** and pick the storage holding your images: usually **EMMC Images**.
    Tick **Also copy flats** if your plans take flats (ASIAIR autorun flats, for example).
 3. **When:** 08:00 by default. If the computer is off or asleep then, it catches up when it's back, until 18:00. **Start as soon as imaging is over** is on by default (see below); add your latitude and longitude (**Use this computer's location** fills them in) so it can also go by dawn.
 4. **Alerts:** on this computer, and optionally your phone (ntfy) or Discord. **Send a test alert** to check.
-5. **Save**, then **Check (copy nothing)** to see where everything would go, and **Download now** for the first run.
+5. **Save**, then **Check (copy nothing)** to see where everything would go, or **Download now** to start one straight away.
 
 ## Other devices
 

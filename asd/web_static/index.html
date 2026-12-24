@@ -51,7 +51,7 @@ input[type=checkbox]::after { content: ""; position: absolute; left: 3px; top: 3
   border-radius: 50%; background: #fff; transition: transform .15s; }
 input[type=checkbox]:checked { background: var(--green); }
 input[type=checkbox]:checked::after { transform: translateX(18px); }
-input[type=text], input[type=password], input[type=number], input[type=time], select {
+input[type=text], input[type=password], input[type=number], input[type=time], input[type=date], select {
   width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
   background: var(--field); color: var(--text); font: inherit;
 }
@@ -116,6 +116,30 @@ footer.dirty { border-top-color: var(--amber); }
 footer.dirty #save-msg { color: var(--amber-lt); }
 footer.dirty #btn-save { box-shadow: 0 0 0 3px rgba(224,164,64,.45); }
 .hidden { display: none !important; }
+/* The three-step first setup, instead of the tabs */
+body.first #tabs, body.first [data-tab], body.first #settings, body.first #btn-save, body.first #save-msg { display: none !important; }
+body:not(.first) #first { display: none; }
+#first .intro { font-size: 17px; margin: 0 4px 16px; }
+.step { display: grid; grid-template-columns: 34px 1fr; gap: 0 14px; }
+.step > .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+  background: var(--panel2); color: var(--text2); }
+.step.now > .n { background: var(--accent); color: var(--on-accent); }
+.step.done > .n { background: var(--green); color: #0b1a10; }
+.step h2 { font-size: 18px; color: var(--text); margin: 4px 0 10px; }
+.step > div { min-width: 0; }
+.step.later > div > :not(h2) { display: none; }
+.step.later h2 { color: var(--muted); }
+#f-find-msg { margin: 0 0 10px; }
+body.first footer .about > span:last-child { display: none; }
+.found { background: var(--panel2); border-radius: 12px; padding: 6px 14px 12px; margin: 0 0 10px; }
+.found label.inline { justify-content: space-between; font-weight: 600; margin: 2px 0; }
+.found .where { color: var(--muted); font-weight: 400; font-size: 13px; }
+.pickrow { display: flex; gap: 8px; }
+.pickrow input { flex: 1; min-width: 0; }
+.look { margin: 0 0 10px; padding: 12px 14px; background: var(--panel2); border-radius: 12px; }
+.look b { font-size: 16px; }
+#first .big { width: 100%; min-height: 54px; font-size: 17px; border-radius: 12px; margin-top: 8px; }
+#first .link { background: none; border: 0; color: var(--text2); text-decoration: underline; padding: 8px 4px; font-weight: 400; }
 code { font-size: 13px; }
 </style>
 </head>
@@ -134,6 +158,31 @@ code { font-size: 13px; }
 
 <div id="content"><main class="wrap">
 <div id="banners"></div>
+
+<div id="first">
+<p class="intro">Three steps, then it looks after itself. It only ever reads from your devices: nothing on them is changed or deleted.</p>
+<section class="step now" id="s1"><div class="n">1</div><div>
+  <h2>Find your ASIAIR</h2>
+  <div class="msg" id="f-find-msg" role="status"></div>
+  <div id="f-devices"></div>
+  <div class="buttons"><button type="button" id="f-again">Search again</button><button type="button" id="f-byhand">Type its address</button></div>
+</div></section>
+<section class="step later" id="s2"><div class="n">2</div><div>
+  <h2>Choose where your frames go</h2>
+  <div class="pickrow"><input type="text" id="f-folder" aria-label="Folder for your frames" autocomplete="off" spellcheck="false"><button type="button" id="f-pick">Choose…</button></div>
+  <div class="shares" id="f-folders"></div>
+  <div class="msg" id="f-folder-msg" role="status"></div>
+</div></section>
+<section class="step later" id="s3"><div class="n">3</div><div>
+  <h2>Copy last night</h2>
+  <div id="f-look" role="status"></div>
+  <button type="button" class="primary big hidden" id="f-copy">Copy last night</button>
+  <button type="button" class="stop big hidden" id="f-stop">Stop</button>
+  <div class="buttons hidden" id="f-after"><button type="button" class="primary" id="f-open">Open the downloader</button><button type="button" id="f-older" class="hidden">Copy the older nights too</button></div>
+  <div class="msg" id="f-msg" role="status"></div>
+</div></section>
+<button type="button" class="link" id="f-skip">Set everything up by hand instead</button>
+</div>
 
 <div data-tab="status">
 <section id="status-section">
@@ -245,7 +294,7 @@ code { font-size: 13px; }
 </main></div>
 
 <footer id="footer"><div class="wrap">
-  <div class="about">Version <span id="version"></span> · <a href="https://astroimagingtools.com/astro-session-downloader/" target="_blank" rel="noopener">Website and help</a> · <span title="Settings file"><code id="config-path"></code></span></div>
+  <div class="about">Version <span id="version"></span> · <a href="https://astroimagingtools.com/astro-session-downloader/" target="_blank" rel="noopener">Website and help</a><span title="Settings file"> · <code id="config-path"></code></span></div>
   <span class="msg" id="save-msg"></span>
   <button type="submit" form="settings" class="primary" id="btn-save">Save settings</button>
 </div></footer>
@@ -273,6 +322,8 @@ code { font-size: 13px; }
       </div>
       <label>Only this folder in the share (leave empty for all of it)</label>
       <input type="text" class="f-folder" placeholder="for example MyWorks">
+      <label>Leave frames from nights before this date on the device (empty: copy them all)</label>
+      <input type="date" class="f-since">
       <label>Or read from a folder instead (a share this computer already mounted)</label>
       <input type="text" class="f-path">
       <div class="buttons"><button type="button" class="b-listing">Make a folder listing</button><button type="button" class="danger b-remove">Remove this device</button></div>
@@ -330,7 +381,7 @@ function renderStatus() {
   }
   const b = [];
   if (s.config_error) b.push(`<div class="banner bad">The settings file has a problem: ${esc(s.config_error)}</div>`);
-  if (s.problems.length) b.push(`<div class="banner">To finish setting up: ${s.problems.map(esc).join(" ")}</div>`);
+  if (s.problems.length && !(s.first_run && !first.skipped)) b.push(`<div class="banner">To finish setting up: ${s.problems.map(esc).join(" ")}</div>`);
   if (s.update) b.push(`<div class="banner update">Version ${esc(s.update.version)} is out (you have ${esc(s.version)}). ` +
     `<a href="${esc(s.update.url)}" target="_blank" rel="noopener">See what's new and download it</a></div>`);
   $("banners").innerHTML = b.join("");
@@ -381,10 +432,12 @@ async function refresh() {
   state = await api("/api/state");
   examplePaths(state.system, state.container);
   renderStatus();
+  if (state.first_run && !first.on && !first.skipped) startFirst();
+  if (first.on) renderFirst();
   const cj = JSON.stringify(state.config);
   if (!dirty && cj !== shownConfig) { fillForm(state.config); shownConfig = cj; }
   clearTimeout(polling);
-  polling = setTimeout(refresh, state.running ? 1500 : 15000);
+  polling = setTimeout(refresh, state.running || first.copying ? 1500 : 15000);
 }
 
 // --- Settings form ----------------------------------------------------------------------
@@ -422,7 +475,7 @@ function fillForm(c) {
 function addRig(r) {
   const el = $("rig-tpl").content.firstElementChild.cloneNode(true);
   const f = (cls) => el.querySelector(".f-" + cls);
-  for (const k of ["name", "scope", "host", "share", "username", "password", "path", "folder"]) f(k).value = r[k] || "";
+  for (const k of ["name", "scope", "host", "share", "username", "password", "path", "folder", "since"]) f(k).value = r[k] || "";
   f("enabled").checked = r.enabled !== false;
   const sel = f("device");
   for (const d of state.devices || []) {
@@ -484,7 +537,7 @@ function readForm() {
     const label = ((state.devices || []).find(d => d.key === device) || {label: "ASIAIR"}).label.split(" (")[0];
     return {name: v("name") || label, scope: v("scope"), host: v("host"), share: v("share"),
             username: v("username"), password: el.querySelector(".f-password").value, path: v("path"),
-            enabled: el.querySelector(".f-enabled").checked, device, folder: v("folder")};
+            enabled: el.querySelector(".f-enabled").checked, device, folder: v("folder"), since: v("since")};
   });
   return c;
 }
@@ -676,6 +729,237 @@ $("btn-test-notify").onclick = async () => {
     m.textContent = "Sent. If nothing arrived, check the address, and on a Mac allow notifications for Script Editor."; m.className = "msg good";
   } catch (e) { m.textContent = e.message; m.className = "msg bad"; }
 };
+// --- First setup: find, choose, copy ------------------------------------------------------
+// Nothing is saved until "Copy last night", so closing the page half way changes nothing.
+const first = {on: false, skipped: false, folder: "", volume: "", look: null, seq: 0, folderSeq: 0, copying: false, lastEpoch: 0, all: false, done: false};
+
+function startFirst() {
+  first.on = true;
+  document.body.classList.add("first");
+  $("f-folder").placeholder = $("download_root").placeholder;
+  if (state.container) {
+    $("f-pick").classList.add("hidden");
+    api("/api/folders", {}).then(j => {
+      for (const p of j.folders) {
+        const b = document.createElement("button"); b.type = "button"; b.textContent = p;
+        b.onclick = () => { $("f-folder").value = p; firstFolder(); };
+        $("f-folders").appendChild(b);
+      }
+    }).catch(() => {});
+  }
+  firstFind();
+}
+
+function endFirst(skipped) {
+  first.on = false; first.skipped = skipped;
+  document.body.classList.remove("first");
+  showTab(skipped ? "rigs" : "status");
+  refresh();
+}
+
+function step(n, cls) { $("s" + n).className = "step " + cls; }
+
+const deviceInfo = (key) => (state.devices || []).find(x => x.key === key) || {key, label: key, tested: true, guest: true, share: ""};
+
+function firstDevice(d) {
+  const info = deviceInfo(d.device), kind = info.label.split(" (")[0];
+  const taken = new Set([...document.querySelectorAll(".found .g-name")].map(i => i.value));
+  let name = kind, n = 2;
+  while (taken.has(name)) name = `${kind} ${n++}`;
+  const el = document.createElement("div");
+  el.className = "found"; el.dataset.device = d.device;
+  el.innerHTML = `<label class="inline"><span><span class="g-kind"></span> <span class="where"></span></span><input type="checkbox" class="g-on" checked></label>
+    <div class="g-more"><div class="row">
+      <div class="g-hostbox hidden"><label>Address</label><input type="text" class="g-host" placeholder="192.168.1.50"></div>
+      <div><label>Name (used in the folder names)</label><input type="text" class="g-name"></div>
+      <div class="g-sharebox hidden"><label>Where its frames are saved</label><select class="g-share"></select></div>
+      <div class="g-login"><label>Username</label><input type="text" class="g-user" autocomplete="off"></div>
+      <div class="g-login"><label>Password</label><input type="password" class="g-pass" autocomplete="new-password"></div>
+    </div><div class="msg g-msg"></div></div>`;
+  const q = (c) => el.querySelector(c);
+  q(".g-kind").textContent = kind + (info.tested ? "" : " (testing)");
+  q(".where").textContent = d.host || "";
+  q(".g-host").value = d.host || "";
+  q(".g-hostbox").classList.toggle("hidden", !!d.host);
+  q(".g-name").value = name;
+  el.querySelectorAll(".g-login").forEach(x => x.classList.toggle("hidden", info.guest));
+  const shares = async () => {
+    const sel = q(".g-share"), old = sel.value || info.share;
+    sel.innerHTML = "";
+    const add = (v) => { const o = document.createElement("option"); o.value = o.textContent = v; sel.appendChild(o); };
+    if (info.share) add(info.share);
+    const host = q(".g-host").value.trim();
+    if (!host || (!info.guest && !q(".g-user").value.trim())) return;
+    q(".g-msg").textContent = "Looking at its storage…"; q(".g-msg").className = "msg g-msg";
+    try {
+      const j = await api("/api/find-shares", {host, device: d.device, username: q(".g-user").value.trim(), password: q(".g-pass").value});
+      if (!j.ok) { q(".g-msg").textContent = j.error; q(".g-msg").className = "msg g-msg bad"; return; }
+      q(".g-msg").textContent = "";
+      if (j.shares.length) { sel.innerHTML = ""; j.shares.forEach(add); }
+      if ([...sel.options].some(o => o.value === old)) sel.value = old;
+      q(".g-sharebox").classList.toggle("hidden", sel.options.length < 2);
+    } catch (e) { q(".g-msg").textContent = e.message; q(".g-msg").className = "msg g-msg bad"; }
+  };
+  q(".g-on").onchange = () => { q(".g-more").classList.toggle("hidden", !q(".g-on").checked); firstLook(); };
+  q(".g-share").onchange = firstLook;
+  q(".g-name").onchange = firstLook;
+  for (const c of [".g-host", ".g-user", ".g-pass"]) q(c).onchange = () => shares().then(firstLook);
+  $("f-devices").appendChild(el);
+  return shares();
+}
+
+async function firstFind() {
+  const m = $("f-find-msg");
+  $("f-again").disabled = true;
+  m.className = "msg"; m.textContent = "Looking through your home network (a few seconds)…";
+  try {
+    const j = await api("/api/find-devices", {});
+    const have = new Set([...document.querySelectorAll(".found .g-host")].map(i => i.value.trim()));
+    const fresh = (j.found || []).filter(d => !have.has(d.host));
+    const looking = fresh.map(d => firstDevice(d));
+    if (j.found && j.found.length) {
+      m.textContent = `Found ${j.found.length}. Untick any you don't want.`; m.className = "msg good";
+    } else {
+      m.textContent = j.error || j.hint || "Nothing found. Is it switched on, and joined to your home Wi-Fi (station mode in the ASIAIR app)? If so, search again or type its address.";
+      m.className = "msg bad";
+    }
+    await Promise.all(looking);
+  } catch (e) { m.textContent = e.message; m.className = "msg bad"; }
+  $("f-again").disabled = false;
+  firstLook();
+}
+
+function firstRigs() {
+  return [...document.querySelectorAll(".found")].filter(el => el.querySelector(".g-on").checked && el.querySelector(".g-host").value.trim())
+    .map(el => {
+      const v = (c) => el.querySelector(c).value.trim();
+      return {name: v(".g-name") || "ASIAIR", scope: "", host: v(".g-host"), share: v(".g-share"), username: v(".g-user"),
+              password: el.querySelector(".g-pass").value, path: "", enabled: true, device: el.dataset.device, folder: "", since: ""};
+    });
+}
+
+function firstConfig(since) {
+  const c = structuredClone(state.config);
+  c.download_root = first.folder; c.volume_path = first.volume;
+  c.rig = firstRigs().map((r, i) => ({...r, since: since ? (since[i] || "") : ""}));
+  return c;
+}
+
+async function firstFolder() {
+  const path = $("f-folder").value.trim(), m = $("f-folder-msg"), seq = ++first.folderSeq;
+  first.folder = ""; first.volume = "";
+  if (!path) { m.textContent = ""; firstLook(); return; }
+  try {
+    const j = await api("/api/check-folder", {path});
+    if (seq !== first.folderSeq) return;
+    if (!j.exists) { m.textContent = "That folder doesn't exist yet. Create it first, then choose it here."; m.className = "msg bad"; firstLook(); return; }
+    first.folder = path; first.volume = j.suggest_volume || "";
+    m.textContent = `${j.free || "Unknown space"} free.` + (first.volume && !state.container ? ` It's on ${first.volume}, so nothing is copied while that drive is unplugged.` : "");
+    m.className = "msg good";
+  } catch (e) { if (seq === first.folderSeq) { m.textContent = e.message; m.className = "msg bad"; } }
+  firstLook();
+}
+
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
+const nightName = (d) => new Date(d + "T12:00:00").toLocaleDateString([], {weekday: "long", day: "numeric", month: "long"});
+const gb = (b) => b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.floor(b / 1024 ** 2)} MB`;
+
+async function firstLook() {
+  if (first.copying || first.done) return;
+  const rigs = firstRigs(), seq = ++first.seq, out = $("f-look");
+  first.look = null; $("f-copy").classList.add("hidden"); out.innerHTML = ""; $("f-msg").textContent = "";
+  step(1, rigs.length ? "done" : "now");
+  step(2, !rigs.length ? "later" : first.folder ? "done" : "now");
+  if (!rigs.length || !first.folder) { step(3, "later"); return; }
+  step(3, "now");
+  out.innerHTML = '<p class="hint">Looking at what\'s there. Nothing is copied yet…</p>';
+  let j;
+  try {
+    for (let i = 0; ; i++) {
+      try { j = await api("/api/first-look", {config: firstConfig()}); break; }
+      catch (e) { if (seq !== first.seq) return; if (i > 20 || !/already running/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 1000)); }
+    }
+  } catch (e) { if (seq === first.seq) out.innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; return; }
+  if (seq !== first.seq) return;
+  if (!j.rigs.some(r => r.state === "ready") || !j.ok) {
+    const off = j.rigs.length && j.rigs.every(r => r.state === "off");
+    const why = off ? "Nothing is answering at the moment. Is it switched on, and on the same network as this computer?" : j.lines.map(esc).join("<br>");
+    out.innerHTML = `<p class="msg bad">${why}</p><button type="button" id="f-relook">Try again</button>`;
+    $("f-relook").onclick = firstLook; return;
+  }
+  first.look = j;
+  out.innerHTML = j.rigs.map(r => {
+    const head = `<b>${esc(r.name)}</b><br>`;
+    if (r.state === "off") return `<div class="look">${head}<span class="hint">Not answering now. It'll be copied from when it's next on.</span></div>`;
+    if (r.state !== "ready") return `<div class="look">${head}<span class="msg bad">Can't read it: ${esc(r.note)}</span></div>`;
+    if (!r.night) return `<div class="look">${head}<span class="hint">No light frames on it yet. New ones will be copied each morning.</span></div>`;
+    const what = r.new ? Object.entries(r.targets).map(([t, n]) => `${plural(n, "frame")} of ${esc(t)}`).join(", ") + `, ${esc(r.size)}` : "already in your folder";
+    return `<div class="look">${head}${esc(nightName(r.night))}: ${what}` +
+      (r.older ? `<br><span class="hint">${plural(r.older, "older frame")} (${gb(r.older_bytes)}) stay on it for now. You can copy those afterwards.</span>` : "") + "</div>";
+  }).join("");
+  const total = j.rigs.reduce((a, r) => a + r.new, 0);
+  if (j.short) { $("f-msg").textContent = `Not enough room: it needs ${j.need}, there's ${j.free} free, and ${state.config.min_free_gb} GB is always left spare. Choose another folder.`; $("f-msg").className = "msg bad"; return; }
+  $("f-copy").textContent = total ? "Copy last night" : "Finish";
+  if (total && !j.rigs.every(r => !r.night || r.night === j.rigs.find(x => x.night).night)) $("f-copy").textContent = "Copy the latest night from each";
+  $("f-copy").classList.remove("hidden");
+  $("s3").scrollIntoView({block: "nearest"});
+}
+
+function renderFirst() {
+  if (!first.copying) return;
+  const last = state.last, out = $("f-look");
+  if (state.running || !last || last.finished_epoch <= first.lastEpoch) {
+    out.innerHTML = `<div class="look"><b>Copying…</b><br><span class="hint">${esc(state.progress || "Starting")}. You can close this window: it carries on.</span></div>`;
+    $("f-stop").classList.remove("hidden");
+    return;
+  }
+  first.copying = false; $("f-stop").classList.add("hidden");
+  const good = last.result === "ok", older = first.look.rigs.reduce((a, r) => a + r.older, 0);
+  const at = state.config.schedule.at.padStart(5, "0");
+  out.innerHTML = `<div class="look"><b>${good ? "Done" : esc(last.title)}</b>` +
+    (good ? `<br>${last.copied ? plural(last.copied, "frame") + " copied and checked." : "Nothing new to copy."} From now on it does this by itself every morning at ${at}, if this ${state.container ? "device" : "computer"} is on.`
+          : `<br><span class="hint">${last.lines.map(esc).join("<br>")}</span>`) + "</div>";
+  first.done = true;
+  step(3, good ? "done" : "now");
+  $("f-after").classList.remove("hidden");
+  $("f-older").classList.toggle("hidden", !(older && !first.all));
+  $("f-older").textContent = `Copy the older nights too (${plural(older, "frame")}, ${gb(first.look.rigs.reduce((a, r) => a + r.older_bytes, 0))})`;
+}
+
+async function firstCopy(older) {
+  $("f-msg").textContent = "";
+  const button = older ? $("f-older") : $("f-copy");
+  button.disabled = true;
+  try {
+    first.lastEpoch = state.last?.finished_epoch || 0;
+    const j = older ? await api("/api/older-nights", {}) : await api("/api/first-copy", {config: firstConfig(first.look.rigs.map(r => r.since))});
+    if (j.problems.length) throw new Error(j.problems.join(" "));
+    first.all = older; first.copying = true; first.done = false;
+    $("f-copy").classList.add("hidden"); $("f-after").classList.add("hidden"); $("f-skip").classList.add("hidden");
+    step(1, "done"); step(2, "done"); step(3, "now");
+    document.querySelectorAll("#s1 input, #s1 select, #s1 button, #s2 input, #s2 button").forEach(e => e.disabled = true);
+    await refresh();
+  } catch (e) { $("f-msg").textContent = e.message; $("f-msg").className = "msg bad"; }
+  button.disabled = false;
+}
+
+$("f-again").onclick = firstFind;
+$("f-byhand").onclick = () => { if ($("f-find-msg").classList.contains("bad")) $("f-find-msg").textContent = ""; firstDevice({host: "", device: "asiair"}); [...document.querySelectorAll(".found .g-host")].pop().focus(); };
+$("f-folder").onchange = firstFolder;
+$("f-pick").onclick = async () => {
+  const m = $("f-folder-msg");
+  try {
+    const j = await api("/api/pick-folder", {for: "download"});
+    if (j.path) { $("f-folder").value = j.path; firstFolder(); }
+    else if (j.type) { m.textContent = "Type the folder's full path in the box."; m.className = "msg"; $("f-folder").focus(); }
+  } catch (e) { m.textContent = e.message; m.className = "msg bad"; }
+};
+$("f-copy").onclick = () => firstCopy(false);
+$("f-older").onclick = () => firstCopy(true);
+$("f-stop").onclick = () => api("/api/stop", {}).catch(() => {});
+$("f-open").onclick = () => endFirst(false);
+$("f-skip").onclick = () => endFirst(true);
+
 // Tabs: the one shown is kept in the address (#frames), so a reload stays on it.
 const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.for);
 function showTab(name) {

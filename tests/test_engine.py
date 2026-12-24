@@ -523,6 +523,136 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class FirstSetup(Base):
+    """The three-step page: only the newest night first, and older ones only when asked for."""
+
+    def setUp(self):
+        super().setUp()
+        for night in ("20261015", "20261101"):
+            frame(f"{self.rigs}/mini/Autorun/Light/NGC 7000/" + NGC.format(night + "-220000", 9))
+            frame(f"{self.rigs}/mini/Autorun/Flat/Flat_1.0ms_Bin1_533MM_gain100_{night}-180000_-10.0C_0001.fit")
+        self.home = os.path.join(self.tmp, "home", "config.toml")
+        self.clock = [1e9]
+        self.svc = service.Service(self.home, self.state)
+        self.svc.run_opts = {"sleep": self.nap, "now": lambda: self.clock[0]}
+        from asd import web
+        self.app = web.App(self.svc)
+
+    def nap(self, s):
+        self.sleeps.append(s)
+        self.clock[0] += s
+
+    def raw(self, **kw):
+        d = config_mod.to_dict(self.cfg(**kw))
+        d["wait"] = {"quiet_minutes": 10, "poll_seconds": 60, "timeout_minutes": 60}
+        return d
+
+    def finish(self):
+        for _ in range(500):
+            if not self.svc.running():
+                return self.svc.last()
+            time.sleep(0.02)
+        self.fail("still running")
+
+    def names(self):
+        return sorted(n for _, _, fn in os.walk(self.wip) for n in fn)
+
+    def first(self, **kw):
+        look = self.app.first_look({"config": self.raw(**kw)})
+        d = self.raw(**kw)
+        for r, seen in zip(d["rig"], look["rigs"]):
+            r["since"] = seen["since"]
+        return look, d
+
+    def test_look_shows_the_newest_night_and_changes_nothing(self):
+        self.assertTrue(self.app.state()["first_run"])
+        look, _ = self.first()
+        mini, air = look["rigs"]
+        self.assertTrue(look["ok"])
+        self.assertEqual((mini["night"], mini["new"], mini["older"]), ("2026-11-12", 4, 2))
+        self.assertEqual(mini["targets"]["NGC 7000"], 3)
+        self.assertEqual((air["night"], air["older"]), ("2026-11-12", 0))
+        self.assertEqual(self.names(), [])
+        self.assertFalse(os.path.exists(self.home))
+        self.assertTrue(self.app.state()["first_run"], "looking isn't setting up")
+
+    def test_older_nights_stay_until_asked_for(self):
+        _, d = self.first()
+        self.assertEqual(self.app.first_copy({"config": d})["problems"], [])
+        last = self.finish()
+        self.assertEqual((last["result"], last["copied"]), ("ok", 7))
+        self.assertLessEqual(sum(self.sleeps), 60, "no ten-minute wait with someone watching")
+        self.assertFalse(self.app.state()["first_run"])
+        self.svc.start_run()                                # the next morning's own download
+        self.assertEqual(self.finish()["copied"], 0, "the older frames must not arrive by themselves")
+        self.app.older_nights()
+        self.assertEqual(self.finish()["copied"], 2)
+        self.assertEqual([r.since for r in config_mod.load(self.home).rigs], ["", ""])
+
+    def test_old_flats_stay_too(self):
+        _, d = self.first(copy={"flats": True})
+        self.app.first_copy({"config": d})
+        self.finish()
+        self.assertFalse([n for n in self.names() if "20261015" in n or "20261101" in n])
+        self.assertTrue([n for n in self.names() if n.startswith("Flat_") and "20261112" in n])
+
+    def test_a_device_that_is_off_starts_from_last_night(self):
+        self.svc.clock = lambda: _dt.datetime(2026, 11, 13, 11, 0)
+        d = self.raw()
+        d["rig"][1]["path"] = os.path.join(self.rigs, "switched-off")
+        look = self.app.first_look({"config": d})
+        self.assertEqual((look["rigs"][1]["state"], look["rigs"][1]["since"]), ("off", "2026-11-12"))
+        self.assertEqual(look["rigs"][0]["new"], 4)
+
+    def test_schedule_waits_for_the_first_copy(self):
+        self.svc.paused = True
+        os.makedirs(os.path.dirname(self.home))
+        config_mod.save(self.cfg(), self.home)
+        self.svc.reload()
+        self.svc.cfg.schedule.plan_signal = False
+        self.svc.tick(_dt.datetime(2026, 11, 13, 9, 0))
+        self.assertFalse(self.svc.running())
+        self.assertIsNone(self.svc.last())
+
+    def test_the_starting_night_in_the_settings_file(self):
+        cfg = self.cfg()
+        self.assertNotIn("since", config_mod.dumps(cfg), "older versions refuse settings they don't know")
+        cfg.rigs[0].since = "2026-11-12"
+        self.assertIn('since = "2026-11-12"', config_mod.dumps(cfg))
+        cfg.rigs[0].since = "yesterday"
+        with self.assertRaises(config_mod.ConfigError):
+            config_mod.from_dict(config_mod.to_dict(cfg))
+
+    def test_docker_offers_the_shared_folders(self):
+        from unittest import mock
+        from asd import web
+        self.assertEqual(self.app.folders()["folders"], [], "only in a container")
+        for d in ("Astro", "@eaDir", ".hidden"):
+            os.makedirs(os.path.join(self.wip, d))
+        with mock.patch.dict(os.environ, {"ASD_CONTAINER": "1"}), mock.patch.object(web, "SHARED", self.wip):
+            self.assertEqual(self.app.folders()["folders"], [self.wip, os.path.join(self.wip, "Astro")])
+
+    def test_chooser_keeps_accented_folder_names(self):
+        from unittest import mock
+        from asd import web
+        made = subprocess.run
+        name = "/Volumes/Astrofotograf\u00eda \u0141\u00f3d\u017a/"
+        def chooser(cmd, **kw):
+            return made([sys.executable, "-c", f"import sys; sys.stdout.buffer.write({(name + chr(10)).encode()!r})"], **kw)
+        for system in ("darwin", "win32"):
+            with mock.patch.object(web.sys, "platform", system), mock.patch.object(web.subprocess, "run", chooser), \
+                    mock.patch.object(web.os, "name", "nt" if system == "win32" else "posix"):
+                got = self.app.pick_folder({"for": "download"})
+            self.assertEqual(got["path"], name)
+
+    def test_a_full_drive_is_seen_before_copying(self):
+        look, _ = self.first(min_free_gb=10 ** 9)
+        self.assertTrue(look["short"])
+
+    def test_everything_is_copied_without_a_starting_night(self):
+        self.assertEqual(self.run_dl().copied, 9)           # as every version before
+
+
 class Grading(Base):
     def setUp(self):
         super().setUp()

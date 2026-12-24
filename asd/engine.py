@@ -41,6 +41,10 @@ class RigResult:
     copied: int = 0
     targets: Dict[str, int] = field(default_factory=dict)
     free_bytes: Optional[int] = None
+    since: str = ""                 # frames from nights before this are left on the device
+    older: int = 0                  # how many light frames that leaves
+    older_bytes: int = 0
+    new_bytes: int = 0              # what this run has to copy from it
 
 
 @dataclass
@@ -65,6 +69,7 @@ class Result:
     failed: int = 0
     bytes_copied: int = 0
     need_bytes: int = 0
+    short: bool = False             # the drive hasn't room for them
     free_bytes: Optional[int] = None
     rigs: List[RigResult] = field(default_factory=list)
     plan: List[PlanFolder] = field(default_factory=list)
@@ -92,9 +97,11 @@ class Run:
     def __init__(self, cfg: Config, state_dir: str, check: bool = False,
                  notify: Optional[Callable[[Result], None]] = None,
                  progress: Optional[Callable[[str], None]] = None,
-                 sleep=time.sleep, now=time.time, quiet_s: Optional[float] = None):
+                 sleep=time.sleep, now=time.time, quiet_s: Optional[float] = None,
+                 latest: bool = False):
         self.cfg, self.state_dir, self.check = cfg, state_dir, check
         self.quiet_s = quiet_s       # an early start has already watched the frames go quiet
+        self.latest = latest         # the first look: only each device's newest night
         self.notify, self.progress = notify, progress or (lambda s: None)
         self.sleep, self.now = sleep, now
         self.res = Result(check=check)
@@ -276,7 +283,7 @@ class Run:
             waiting = still
             if waiting:
                 self.progress(f"Waiting for {', '.join(r.name for r in waiting)} to finish saving frames")
-                self.sleep(cfg.wait.poll_seconds)
+                self.sleep(min(cfg.wait.poll_seconds, quiet))
 
         # 4. Plan and check space
         jobs = []
@@ -287,11 +294,20 @@ class Run:
             # Lights first; flats go into the sessions of the targets this rig shot that night
             # (every light still on the ASIAIR counts, copied today or before).
             dev = devices.get(rig.device)
+            rr = by_name[rig.name]
             lights, flats, nights = [], [], {}
+            rr.since = rig.since
+            if self.latest:
+                rr.since = max((night_date(rel.rsplit("/", 1)[-1], mtime) for rel, size, mtime in listing[rig.name]
+                                if dev.kind(rel) == "light"), default="")
             for rel, size, mtime in listing[rig.name]:
                 name = rel.rsplit("/", 1)[-1]
                 night = night_date(name, mtime)
                 if dev.kind(rel) == "light":
+                    if night < rr.since:
+                        rr.older += 1
+                        rr.older_bytes += size
+                        continue
                     target = dev.target(rel)
                     nights.setdefault(night, set()).add(target)
                     folder = dest_rel(cfg.folder_layout, target, rig.scope_or_name, night, rig.name,
@@ -304,6 +320,8 @@ class Run:
                         continue
                     name = rel.rsplit("/", 1)[-1]
                     night = night_date(name, mtime)
+                    if night < rr.since:
+                        continue
                     for folder in flats_folders(cfg.folder_layout, kind, nights.get(night, ()),
                                                 rig.scope_or_name, night, rig.name, dev.filter(rel)):
                         flats.append((rel, size, "flats", folder))
@@ -315,6 +333,9 @@ class Run:
                 else:
                     pf.new += 1
                     res.need_bytes += size
+                    rr.new_bytes += size
+                    if self.check:
+                        rr.targets[target] = rr.targets.get(target, 0) + 1
                 jobs.append((rig, rel, size, target, destdir))
         res.plan = sorted(plan.values(), key=lambda p: (p.rig, p.folder))
         try:
@@ -323,6 +344,8 @@ class Run:
             res.free_bytes = None
         min_free = int(cfg.min_free_gb * 1024 ** 3)
         short = res.free_bytes is not None and res.free_bytes - res.need_bytes < min_free
+
+        res.short = short
 
         if self.check:
             lines = []
@@ -334,13 +357,17 @@ class Run:
                 else:
                     lines.append(f"{rr.name}: {rr.frames} light frames there"
                                  + (f", {rr.flats} flats" + ("" if cfg.copy.flats else " (not copied: flats are off)")
-                                    if rr.flats else ""))
+                                    if rr.flats else "")
+                                 + (f". {rr.older} from before {rr.since} are left on it" if rr.older else ""))
             new = sum(p.new for p in res.plan)
             lines.append(f"{new} new frames, {human(res.need_bytes)}; the drive has {human(res.free_bytes)} free.")
             if short:
                 lines.append(f"Not enough space: {cfg.min_free_gb:g} GB must stay free.")
             self._finish("check", "Check", lines)
 
+        for rr in res.rigs:
+            if rr.older:
+                self.info(f"{rr.name}: leaving {rr.older} light frames from before {rr.since} on it")
         self.info(f"Need {human(res.need_bytes)}, download drive has {human(res.free_bytes)} free")
         if short:
             self._fail(f"Not enough space on the download drive: need {human(res.need_bytes)}, "

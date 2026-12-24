@@ -7,6 +7,7 @@ make your browser change it.
 """
 
 import dataclasses
+import datetime as _dt
 import json
 import logging
 import os
@@ -36,7 +37,10 @@ def lan_changes_env() -> bool:
     The Docker image sets it: there every request comes through Docker's network, never from
     this computer's own loopback."""
     return os.environ.get("ASD_CHANGES_FROM_LAN") == "1"
+
+
 MASK = "••••••"
+SHARED = "/frames"                  # where the Docker image expects the NAS share
 
 
 class App:
@@ -74,12 +78,13 @@ class App:
         for r in d["rig"]:
             if r.get("password"):
                 r["password"] = MASK
-        import datetime as _dt
         last = svc.last()
         return {
             "version": __version__,
             "system": platform.system(),
             "container": os.environ.get("ASD_CONTAINER") == "1",
+            # Nothing saved and nothing ever run: the page shows the three-step setup instead of the tabs.
+            "first_run": not os.path.exists(svc.config_path) and not svc.config_error and not last,
             "config_path": svc.config_path,
             "config": d,
             "config_error": svc.config_error,
@@ -107,6 +112,61 @@ class App:
         config_mod.save(cfg, self.svc.config_path)
         self.svc.reload()
         return {"ok": True, "problems": cfg.problems()}
+
+    # --- the three-step first setup -------------------------------------------------------------
+
+    def first_look(self, body: dict) -> dict:
+        """What the newest night on each device holds, from settings not saved yet. Copies nothing."""
+        cfg = config_mod.from_dict(body.get("config") or {}, self.svc.config_path)
+        if cfg.problems():
+            raise ValueError(" ".join(cfg.problems()))
+        if self.svc.running():
+            raise engine.Busy("a download is already running")
+        res = engine.Run(cfg, self.svc.state_dir, check=True, latest=True, **self.svc.run_opts).run()
+        # A device with nothing to show (off, or empty) starts from last night, so that its older
+        # frames don't all arrive by surprise the first time it answers.
+        last_night = (self.svc.clock() - _dt.timedelta(hours=24)).date().isoformat()
+        return {"ok": res.result == "check", "lines": res.lines, "short": res.short,
+                "need": engine.human(res.need_bytes), "free": engine.human(res.free_bytes),
+                "rigs": [{"name": r.name, "state": r.state, "note": r.note, "night": r.since,
+                          "since": r.since or last_night, "targets": r.targets,
+                          "new": sum(r.targets.values()), "size": engine.human(r.new_bytes),
+                          "older": r.older, "older_bytes": r.older_bytes} for r in res.rigs]}
+
+    def first_copy(self, body: dict) -> dict:
+        """Save the settings and start copying straight away."""
+        self.svc.paused = True              # the morning schedule mustn't start its own run in between
+        try:
+            out = self.save(body)
+            if not out["problems"]:
+                self.svc.start_run(first=True)
+            return out
+        finally:
+            self.svc.paused = False
+
+    def older_nights(self) -> dict:
+        """Copy what the first setup left on the devices too."""
+        cfg = self.svc.cfg
+        if cfg is None or self.svc.config_error:
+            raise ValueError("The settings file has a problem.")
+        if self.svc.running():
+            raise engine.Busy("a download is already running")
+        d = config_mod.to_dict(cfg)
+        for r in d["rig"]:
+            r["since"] = ""
+        return self.first_copy({"config": d})
+
+    def folders(self) -> dict:
+        """In a container: the folders shared with it, to pick from (there's no folder chooser)."""
+        if os.environ.get("ASD_CONTAINER") != "1" or not os.path.isdir(SHARED):
+            return {"folders": []}
+        subs = []
+        try:
+            subs = sorted(e.path for e in os.scandir(SHARED)
+                          if e.is_dir() and not e.name.startswith((".", "@", "#")))
+        except OSError:
+            pass
+        return {"folders": [SHARED] + subs[:40]}
 
     def check_folder(self, body: dict) -> dict:
         path = os.path.expanduser(str(body.get("path") or ""))
@@ -226,19 +286,23 @@ class App:
         """A folder chooser on this computer (Mac and Windows); elsewhere the page asks for a path."""
         if os.environ.get("ASD_CONTAINER") == "1":
             return {"path": None, "type": True}
+        prompt = ("Choose where your frames go" if body.get("for") == "download" else
+                  "Grade the frames in this folder")
         try:
             if sys.platform == "darwin":
                 r = subprocess.run(["/usr/bin/osascript", "-e", 'tell application "System Events" to activate',
-                                    "-e", 'POSIX path of (choose folder with prompt "Grade the frames in this folder")'],
-                                   capture_output=True, text=True, timeout=600)
+                                    "-e", f'POSIX path of (choose folder with prompt "{prompt}")'],
+                                   capture_output=True, encoding="utf-8", timeout=600)
                 return {"path": r.stdout.strip() or None}
             if os.name == "nt":
-                ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+                # UTF-8 both ways, or a folder name with an accent comes back garbled.
+                ps = ("[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false;"
+                      "Add-Type -AssemblyName System.Windows.Forms;"
                       "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
-                      "$d.Description = 'Grade the frames in this folder';"
+                      f"$d.Description = '{prompt}';"
                       "$f = New-Object System.Windows.Forms.Form -Property @{TopMost=$true};"
                       "if ($d.ShowDialog($f) -eq 'OK') { $d.SelectedPath }")
-                r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True,
+                r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, encoding="utf-8",
                                    timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 return {"path": r.stdout.strip() or None}
         except (OSError, subprocess.SubprocessError) as e:
@@ -405,6 +469,14 @@ def make_handler(app: App):
                 elif path == "/api/run":
                     app.svc.start_run(check=False)
                     self._json(200, {"ok": True})
+                elif path == "/api/first-look":
+                    self._json(200, app.first_look(body))
+                elif path == "/api/first-copy":
+                    self._json(200, app.first_copy(body))
+                elif path == "/api/older-nights":
+                    self._json(200, app.older_nights())
+                elif path == "/api/folders":
+                    self._json(200, app.folders())
                 elif path == "/api/check":
                     res = app.svc.start_run(check=True, wait=True)
                     self._json(200, {"ok": True, "result": res.to_dict() if res else None})
