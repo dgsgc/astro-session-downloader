@@ -40,7 +40,7 @@ ZWO and ASIAIR are trademarks of Suzhou ZWO Co., Ltd. Seestar is a trademark of 
 
 ## What’s new in this version
 
-1.1.1: Flags the poor frames. Each light frame copied is measured (stars, sharpness, roundness, sky), and frames spoilt by cloud, wind or soft focus are listed in the alert. A new Frame quality page shows charts for each night and previews of the frames to check, and is saved with your frames each morning. “Grade a folder” does the same for frames you already have. Nothing is ever deleted or moved. Also a simpler look with bigger buttons and switches.
+1.1.2: Grading frames is now an optional extra. New installs start with it off: tick “Also grade the frames” in the settings if you want it. If you’re updating, your setting is kept. Frame Quality is now under More in the menu. The settings page also says which devices are proven and which are still in testing.
 
 ## Product features (up to 20, 200 characters each)
 
