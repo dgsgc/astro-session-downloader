@@ -56,7 +56,7 @@ class Copy:
     retries: int = 2                # extra tries for a frame that fails (usually a Wi-Fi drop)
     retry_seconds: float = 30
     flats: bool = False             # also copy flats and dark flats, into a Flats folder in each session
-    grade: bool = True              # measure each light frame copied and flag poor ones (grades.csv)
+    grade: bool = False             # extra: measure each light frame copied and flag poor ones (grades.csv)
     coverage: bool = False          # write atp-coverage.json for Astro Target Planner (a test for now)
 
 
@@ -168,7 +168,12 @@ def load(path: str) -> Config:
             raw = tomllib.load(f)
         except tomllib.TOMLDecodeError as e:
             raise ConfigError(f"{path}: {e}")
-    return from_dict(raw, path)
+    cfg = from_dict(raw, path)
+    # Off for new installs, whose settings file always says so. A file that doesn't mention grading is
+    # from an install where it was on by default (1.1.0, 1.1.1) or older: updating mustn't turn it off.
+    if "grade" not in (raw.get("copy") or {}):
+        cfg.copy.grade = True
+    return cfg
 
 
 def to_dict(cfg: Config) -> dict:

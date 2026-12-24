@@ -6,11 +6,11 @@ extra box is needed.
 
 ## Will it run on my NAS?
 
-**If your NAS can run Docker containers, it can run this.** Look in its app centre for Container
+**If your NAS can run Docker containers, it should run this.** It's proven with Docker on Linux, but nobody has told us they've run it on a NAS yet, so the list below goes by what each maker says it supports. If you try it, please [say how it went](https://github.com/dgsgc/astro-session-downloader/issues). Look in its app centre for Container
 Manager, Container Station or Docker. The image is built for both Intel/AMD and 64-bit ARM
 processors, which covers almost every NAS sold in the last several years.
 
-| Works | Doesn't |
+| Should work | Won't |
 |---|---|
 | Synology “+” models (DS224+, DS423+, DS923+ and so on), with Container Manager | Synology value and “j” models (DS223j, DS124 and similar): Synology doesn't offer Container Manager on most of them |
 | QNAP, Intel and ARM models, with Container Station | Older NAS boxes with 32-bit ARM processors |

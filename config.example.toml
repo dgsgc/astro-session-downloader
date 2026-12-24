@@ -49,16 +49,16 @@ timeout_minutes = 60      # give up on a rig that's still saving frames after th
 retries = 2               # extra tries for a frame that fails to copy (usually a Wi-Fi drop)
 retry_seconds = 30
 flats = false             # true: also copy flats and dark flats, into a Flats folder in each session
-grade = true              # measure each light frame copied (stars, HFR, guiding) and flag poor ones in
-                          # grades.csv and the alert; nothing is ever deleted or moved
+grade = false             # true: also measure each light frame copied (stars, HFR, guiding) and flag poor
+                          # ones in grades.csv and the alert; nothing is ever deleted or moved
 
 [notify]
 desktop = true            # alert on this computer
 ntfy_url = ""             # phone alerts with the free ntfy app, e.g. "https://ntfy.sh/a-long-random-topic"
 discord_webhook = ""      # a Discord channel's webhook URL
 only_problems = false     # true: phone and Discord only when something needs a look
-attach_report = false     # true: attach the morning's Frame quality report (a web page with small
-                          # previews of the frames to check) to the ntfy and Discord alerts
+attach_report = false     # true: attach the morning's Frame quality report (needs grade = true; a web page
+                          # with small previews of the frames to check) to the ntfy and Discord alerts
 rig_low_gb = 10           # remind you to clear a device once it has less than this free, in GB (0: never)
 check_updates = true      # once a day, ask GitHub whether a newer version is out (sends nothing about you)
 
@@ -69,7 +69,7 @@ changes_from_lan = false  # true: other computers can change settings and start 
 
 # One [[rig]] block per ASIAIR or other device.
 [[rig]]
-device = "asiair"         # asiair, or (test versions) seestar, ekos (StellarMate, Astroberry), other
+device = "asiair"         # asiair (proven), or (testing) seestar, ekos (StellarMate, Astroberry), other
 name = "ASIAIR Plus"
 scope = "redcat51"        # short telescope name, used for {scope}
 host = "192.168.1.50"     # its address (ASIAIR app, or your router's device list); asiair.local can work too

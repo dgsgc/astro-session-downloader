@@ -536,7 +536,7 @@ class Grading(Base):
 
     def rig_cfg(self, **copy):
         return self.cfg(rig=[{"name": "Graded", "scope": "rc", "path": os.path.join(self.rigs, "graded")}],
-                        copy=copy)
+                        copy={"grade": True, **copy})
 
     def test_flags_the_cloudy_frame(self):
         res = self.run_dl(self.rig_cfg())
@@ -552,7 +552,32 @@ class Grading(Base):
         res = self.run_dl(self.rig_cfg())             # nothing new: nothing graded again
         self.assertEqual(res.graded, 0)
 
-    def test_off(self):
-        res = self.run_dl(self.rig_cfg(grade=False))
+    def test_off_until_asked_for(self):
+        self.assertFalse(config_mod.from_dict({}).copy.grade)
+        cfg = self.rig_cfg()
+        cfg.copy.grade = config_mod.Copy().grade
+        res = self.run_dl(cfg)
+        self.assertEqual(res.copied, 6)               # copying doesn't depend on it
+        self.assertFalse([l for l in res.lines if l.startswith("Graded 6 frames") or "Frame quality" in l])
         self.assertEqual(res.graded, 0)
         self.assertFalse([dp for dp, dn, fn in os.walk(self.wip) if "grades.csv" in fn])
+
+    def test_updating_keeps_it_on_and_new_installs_start_off(self):
+        d = os.path.join(self.state, "home")
+        os.makedirs(d)
+        path = os.path.join(d, "config.toml")
+
+        def loaded(text):
+            with open(path, "w") as f:
+                f.write(text)
+            return config_mod.load(path).copy.grade
+        self.assertTrue(loaded("[copy]\nretries = 2\n"))       # saved before the setting existed
+        self.assertTrue(loaded(""))
+        self.assertTrue(loaded("[copy]\ngrade = true\n"))
+        self.assertFalse(loaded("[copy]\ngrade = false\n"))    # turned off: stays off
+        config_mod.save(config_mod.Config(), path)             # a new install's first save
+        self.assertFalse(config_mod.load(path).copy.grade)
+        cfg = config_mod.load(path)
+        cfg.copy.grade = True                                  # ticked on the page
+        config_mod.save(cfg, path)
+        self.assertTrue(config_mod.load(path).copy.grade)

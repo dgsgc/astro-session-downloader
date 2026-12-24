@@ -60,14 +60,11 @@ struct MenuContent: View {
             .disabled(!model.running)
         Button(model.downloading ? "Downloading…" : "Download Now") { model.downloadNow() }
             .disabled(!model.answering || !model.setUp || model.downloading)
-        if model.setUp {
-            Button("Frame Quality…") { model.openPage("/frames") }
-                .disabled(!model.running)
-        }
         Button("Open Download Folder") { model.openDownloadFolder() }
             .disabled(model.downloadRoot == nil)
         Divider()
         Menu("More") {
+            Button("Frame Quality…") { model.openPage("/frames") }.disabled(!model.running || !model.setUp)
             Button("Show Log") { model.showLog() }
             Button("Open Settings Folder") { NSWorkspace.shared.open(Paths.data) }
             Button("Website and Help") { NSWorkspace.shared.open(Paths.website) }

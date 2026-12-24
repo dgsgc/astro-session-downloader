@@ -106,7 +106,7 @@ dialog img { max-width: 100%; max-height: 74vh; display: block; }
 </head>
 <body>
 <header><div class="wrap">
-  <h1><img src="/icon.svg" alt=""><span id="h-title">Frame quality</span> <small id="h-sub">graded after each download</small></h1>
+  <h1><img src="/icon.svg" alt=""><span id="h-title">Frame quality</span> <small id="h-sub">optional grading</small></h1>
   <div class="actions live">
     <button id="btn-grade">Grade a folder…</button>
     <a class="button" href="/">Back to the downloader</a>
@@ -189,8 +189,8 @@ async function load(pick) {
     if (job && job.running) watchJob();
     if (!sessions.length) {
       nav.innerHTML = "";
-      $("main").innerHTML = `<div class="empty">No graded frames yet. They're graded after each download while
-        <b>Grade the frames</b> is ticked in the settings, or use <b>Grade a folder…</b> for frames you already have.</div>`;
+      $("main").innerHTML = `<div class="empty">No graded frames yet. Grading is an optional extra: use <b>Grade a folder…</b> for frames you already have,
+        or tick <b>Also grade the frames</b> under Frames in the settings to grade each download.</div>`;
       return;
     }
     nav.innerHTML = sessions.map((f, i) => {

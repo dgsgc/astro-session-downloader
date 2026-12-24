@@ -4,7 +4,7 @@ The downloader as an ordinary Windows app: install it from the Microsoft Store (
 
 It sits in the notification area (by the clock) and runs the daily download itself, so it starts when you log in. Quitting it stops the daily downloads until you start it again (Start menu → Astro Session Downloader). It keeps the PC awake only while a download is running.
 
-Needs 64-bit Windows 10 or 11.
+Needs 64-bit Windows 10 or 11. (Proven on Windows 10; Windows 11 is still in testing.)
 
 ## Install
 

@@ -8,14 +8,26 @@
 - **Waits for the last frame:** it starts once frames have stopped changing, so a frame still being saved is never copied half-finished.
 - **Tidy folders:** `M 31_redcat51/2026-11-12/`, with frames taken after midnight kept with the evening they belong to. Choose your own layout if you prefer, for example a folder per mosaic, panel, night and filter: `NGC 7000/NGC 7000_1-2/2026-11-12/OIII/`.
 - **Starts when imaging ends:** at dawn once the frames stop, or the moment each plan ends if you also run [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/) (see [Starting early](#every-morning)).
-- **Flags the poor frames:** each light frame copied is measured (stars, HFR, star shape, sky) and, with [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/), its guiding RMS. Frames spoilt by cloud, wind or lost guiding are flagged in the alert, on the app's Frame quality page (charts and previews) and in a report page saved each morning. “Grade a folder…” (or `asd grade <folder>`) grades frames you already have. Nothing is deleted or moved: you decide.
 - **Nights off are normal:** rigs switched off give a calm “nothing to download”, not an error.
 - **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord, with a reminder when an ASIAIR is running out of space.
-- **Mac, Windows, a NAS (Docker), Linux and Raspberry Pi.**
+- **Mac, Windows, a NAS (Docker), Linux and Raspberry Pi:** see [what's proven](#whats-proven).
+
+**An optional extra: grading.** Tick **Also grade the frames** and each light frame copied is measured too (stars, HFR, star shape, sky and, with [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/), its guiding RMS), and ones spoilt by cloud, wind or lost guiding are flagged for you to check, with charts and previews. It's off until you ask for it. “Grade a folder…” (or `asd grade <folder>`) does the same for frames you already have. Nothing is deleted or moved: you decide.
 
 Project page: https://astroimagingtools.com/astro-session-downloader/
 
-**Status: released,** first in December 2026. The download logic has copied the frames off an ASIAIR mini and a ZWO ASI2600MC Air since November 2026, and a third ASIAIR since December, first as Mac scripts and now as this app, which starts as soon as the last plan ends by hearing it through Astro Rig Monitor's relay. It's tested on macOS, Windows, Docker and Linux. Devices other than ASIAIRs are test versions (see [Other devices](#other-devices)).
+**Status: released,** first in December 2026. The download logic has copied the frames off an ASIAIR mini and a ZWO ASI2600MC Air since November 2026, and a third ASIAIR since December, first as Mac scripts and now as this app, which starts as soon as the last plan ends by hearing it through Astro Rig Monitor's relay. Devices other than ASIAIRs are still in testing: see [What's proven](#whats-proven).
+
+## What's proven
+
+*Proven* means it has been run for real, against a real ASIAIR where that applies. *Testing* means it's built to work and passes its tests, but nobody has told us they've used it for real yet. If you do, please [say how it went](https://github.com/dgsgc/astro-session-downloader/issues).
+
+| | Proven | Testing |
+|---|---|---|
+| **Devices** | ASIAIR mini, ZWO ASI2600MC Air | Other ASIAIR models (they should be the same), Seestar S50 and S30, StellarMate, Astroberry, other shared folders |
+| **Runs on** | Mac with Apple Silicon, Windows 10, Docker on Linux, Raspberry Pi (installing and running) | Intel Mac, Windows 11, Docker on a NAS (Synology, QNAP, Unraid, TrueNAS and others) |
+| **Copying** | Light frames, checked copies, starting when plans end | Flats and dark flats, starting at dawn |
+| **Alerts** | On the computer | Phone (ntfy) and Discord |
 
 ## Install
 
@@ -58,14 +70,14 @@ On the settings page:
 
 The ASIAIR is what the downloader was built and proven on. It can also read from other imaging computers that share their storage over the network (SMB, as Windows file sharing does). Pick the type under **Device**; each knows where that device keeps its frames and how it names them.
 
-| Device | What it copies | Notes |
-|---|---|---|
-| **ASIAIR** | Frames in Autorun and Plan's `Light` folders | Guest share **EMMC Images**. Early start can tell when the plan has ended. |
-| **Seestar** (S50, S30) *test version* | The single frames in `MyWorks/<target>_sub`, not the Seestar's stacked images | Turn on **Save each frame** in the Seestar app, and put the Seestar on your home Wi-Fi (station mode). Guest share **EMMC Images**. |
-| **StellarMate, Astroberry** (KStars/Ekos) *test version* | Ekos's `<target>/Light/<filter>/` folders, and `Flat` with **Also copy flats** | Needs the device's file-sharing username and password. **Find shares** tries the usual names. |
-| **Other** *test version* | Every `.fit` and `.fits` frame, except darks, bias frames and stacked results | For any shared folder. The target is the folder a frame is in. |
+| Device | Status | What it copies | Notes |
+|---|---|---|---|
+| **ASIAIR** | Proven | Frames in Autorun and Plan's `Light` folders | Guest share **EMMC Images**. Early start can tell when the plan has ended. |
+| **Seestar** (S50, S30) | Testing | The single frames in `MyWorks/<target>_sub`, not the Seestar's stacked images | Turn on **Save each frame** in the Seestar app, and put the Seestar on your home Wi-Fi (station mode). Guest share **EMMC Images**. |
+| **StellarMate, Astroberry** (KStars/Ekos) | Testing | Ekos's `<target>/Light/<filter>/` folders, and `Flat` with **Also copy flats** | Needs the device's file-sharing username and password. **Find shares** tries the usual names. |
+| **Other** | Testing | Every `.fit` and `.fits` frame, except darks, bias frames and stacked results | For any shared folder. The target is the folder a frame is in. |
 
-*Test version* means the rules come from each maker's documentation and users' reports, and pretend devices pass the tests, but nobody has run it against the real device yet. Please check the first download, and tell us how it went.
+*Testing* means the rules come from each maker's documentation and users' reports, and pretend devices pass the tests, but nobody has run it against the real device yet. Please check the first download, and tell us how it went.
 
 Only ASIAIRs tell the downloader when their plan has ended, so with other devices an early start waits for dawn (set your location), and otherwise the morning download picks the frames up.
 

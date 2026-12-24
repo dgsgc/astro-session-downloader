@@ -203,10 +203,10 @@ def build_menu(t: Tray, quit_fn):
         Item(lambda _: "Open Settings and Status…" if t.set_up else "Set Up…", do(t.open_page), default=True),
         Item(lambda _: "Downloading…" if t.svc.running() else "Download Now", do(t.download_now),
              enabled=lambda _: t.set_up and not t.svc.running()),
-        Item("Frame Quality…", do(t.open_quality), visible=lambda _: t.set_up),
         Item("Open Download Folder", do(t.open_download_folder), enabled=lambda _: bool(t.download_root)),
         Menu.SEPARATOR,
         Item("More", Menu(
+            Item("Frame Quality…", do(t.open_quality), visible=lambda _: t.set_up),
             Item("Show Log", do(t.show_log)),
             Item("Open Settings Folder", do(t.open_data)),
             Item("Website and Help", lambda icon, item: webbrowser.open(WEBSITE)),

@@ -176,8 +176,8 @@ code { font-size: 13px; }
   <div class="hint">Use <code>{project}</code> (the mosaic, for a panel), <code>{target}</code>, <code>{filter}</code> (mono cameras), <code>{scope}</code>, <code>{rig}</code>, <code>{night}</code>, <code>{year}</code>, <code>{month}</code>. Example: <span id="layout-example"></span></div>
   <label class="inline"><input type="checkbox" id="copy_flats"> Also copy flats and dark flats</label>
   <div class="hint">They go into a <code>Flats</code> folder (or <code>Dark Flats</code>) inside each session the rig shot that night. Darks and bias frames are never copied.</div>
-  <label class="inline"><input type="checkbox" id="copy_grade"> Grade the frames</label>
-  <div class="hint">Measures the stars in each light frame copied, adds the guiding from Astro Rig Monitor if it's running, and flags frames spoilt by cloud, wind or lost guiding. They're listed in the alert and on the Frame quality page, and saved in <code>grades.csv</code> in each session folder. Nothing is deleted or moved.</div>
+  <label class="inline"><input type="checkbox" id="copy_grade"> Also grade the frames (optional extra)</label>
+  <div class="hint">Off unless you tick it. Measures the stars in each light frame copied, adds the guiding from Astro Rig Monitor if it's running, and flags frames spoilt by cloud, wind or lost guiding. They're listed in the alert and on the Frame quality page, and saved in <code>grades.csv</code> in each session folder. Nothing is deleted or moved. To try it on frames you already have, use <a href="/frames">Grade a folder</a>.</div>
   <div class="row">
     <div><label for="min_free_gb">Keep this much space free (GB)</label><input type="number" id="min_free_gb" min="0" step="1"></div>
   </div>
@@ -224,7 +224,7 @@ code { font-size: 13px; }
   <input type="text" id="discord_webhook" placeholder="https://discord.com/api/webhooks/…">
   <label class="inline"><input type="checkbox" id="only_problems"> Phone and Discord only when something needs a look</label>
   <label class="inline"><input type="checkbox" id="attach_report"> Attach the Frame quality report</label>
-  <div class="hint">The morning's report as a web page you can open on your phone, with small previews of the frames to check. It goes through ntfy's or Discord's servers like the alert itself.</div>
+  <div class="hint">Only when <b>Also grade the frames</b> is ticked under Frames. The morning's report as a web page you can open on your phone, with small previews of the frames to check. It goes through ntfy's or Discord's servers like the alert itself.</div>
   <div class="row">
     <div><label for="rig_low_gb">Remind me to clear a device below (GB free)</label><input type="number" id="rig_low_gb" min="0" step="1"></div>
   </div>
@@ -253,7 +253,7 @@ code { font-size: 13px; }
 <template id="rig-tpl">
   <div class="rig">
     <div class="rig-head"><strong class="rig-title">ASIAIR</strong>
-      <span style="display:flex;align-items:center;white-space:nowrap"><span class="badge test-badge hidden" title="Not yet tried against the real device. Please tell us how it goes.">test version</span>
+      <span style="display:flex;align-items:center;white-space:nowrap"><span class="badge test-badge hidden" title="Not yet tried against the real device. Please tell us how it goes.">testing</span>
       <label class="inline" style="margin:0;font-size:13px"><input type="checkbox" class="f-enabled"> On</label></span></div>
     <div class="row">
       <div><label>Device</label><select class="f-device"></select></div>
@@ -426,7 +426,7 @@ function addRig(r) {
   f("enabled").checked = r.enabled !== false;
   const sel = f("device");
   for (const d of state.devices || []) {
-    const o = document.createElement("option"); o.value = d.key; o.textContent = d.label + (d.tested ? "" : " (test version)");
+    const o = document.createElement("option"); o.value = d.key; o.textContent = d.label + (d.tested ? "" : " (testing)");
     sel.appendChild(o);
   }
   sel.value = r.device || "asiair";
@@ -435,7 +435,7 @@ function addRig(r) {
   const showDev = () => {
     const d = dev();
     el.querySelector(".test-badge").classList.toggle("hidden", !!d.tested);
-    el.querySelector(".dev-hint").textContent = d.hint + (d.tested ? "" : " Test version: not yet tried on a real one, so please check the first download.");
+    el.querySelector(".dev-hint").textContent = d.hint + (d.tested ? "" : " Testing: not yet tried on a real one, so please check the first download.");
     f("share").placeholder = d.share || "use Find shares";
     f("name").placeholder = d.key === "asiair" ? "ASIAIR Plus" : d.label.split(" (")[0];
     f("host").placeholder = "192.168.1.50" + ({asiair: " or asiair.local", ekos: " or stellarmate.local"}[d.key] || "");

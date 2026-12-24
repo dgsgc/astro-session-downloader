@@ -8,8 +8,8 @@ type answers three questions about a file (its path below the share, with / sepa
   target(rel)  the target's name, for the folder layout's {target}
   filter(rel)  the filter ("" for a colour camera), for {filter}
 
-The ASIAIR rules have run against real ASIAIRs since November 2026. The others are "test
-version" until someone has run them against the real thing: their layouts come from each
+The ASIAIR rules have run against real ASIAIRs since November 2026. The others are marked
+"testing" until someone has run them against the real thing: their layouts come from each
 maker's documentation and users' reports, and the settings page says so.
 """
 

@@ -26,11 +26,11 @@ Astro Session Downloader runs quietly in the background on your PC. Once imaging
 • Waits for the last frame: a frame still being saved is never copied half-finished.
 • Tidy folders: frames taken after midnight stay with the evening they belong to. Choose your own layout if you prefer, for example a folder per mosaic panel, night and filter.
 • Starts early: set your location and it starts at dawn once every rig has finished. With Astro Rig Monitor on your network it hears each ASIAIR’s plan end too.
-• Flags the poor frames: each one is measured, and any spoilt by cloud, wind or soft focus are shown with charts and previews. Nothing is deleted: you decide.
+• An optional extra, off until you ask for it: grading. Each frame is measured, and any spoilt by cloud, wind or soft focus are shown with charts and previews. Nothing is deleted: you decide.
 • Nights off are normal: rigs switched off give a calm “nothing to download”, not an error.
 • Phone alerts through the free ntfy app, or Discord.
 
-Also reads, as test versions: Seestar (S50, S30), StellarMate and Astroberry (KStars/Ekos), and any shared folder of FITS frames.
+Also reads, still in testing: Seestar (S50, S30), StellarMate and Astroberry (KStars/Ekos), and any shared folder of FITS frames.
 
 It starts when you sign in and sits in the notification area. Turn that off in Settings → Apps → Startup. Your settings and frames stay on your PC: there’s no account and nothing is tracked.
 
@@ -52,8 +52,8 @@ ZWO and ASIAIR are trademarks of Suzhou ZWO Co., Ltd. Seestar is a trademark of 
 6. Starts at dawn once every rig has finished, or every morning at a set time
 7. Hears each ASIAIR’s plan end through Astro Rig Monitor, if you run it
 8. Phone alerts through ntfy or Discord
-9. Flags frames spoilt by cloud, wind or soft focus, with charts and previews
-10. Test versions for Seestar, StellarMate, Astroberry and any shared folder of FITS frames
+9. Optional grading: flags frames spoilt by cloud, wind or soft focus, with charts and previews
+10. In testing: Seestar, StellarMate, Astroberry and any shared folder of FITS frames
 
 ## Short title
 
