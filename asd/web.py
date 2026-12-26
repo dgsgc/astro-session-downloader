@@ -20,6 +20,7 @@ import re
 import secrets
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -620,6 +621,16 @@ def make_handler(app: App):
 TOKEN_FILE = ".page-token"
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        # HTTPServer's own version also looks up this computer's full name, which nothing here uses
+        # and which can hang for many seconds on a Mac whose network doesn't answer.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Page:
     """The page's own small web server. When "Let other devices…" is switched on or off it moves
     between this computer only (127.0.0.1) and the network, without a restart."""
@@ -634,8 +645,7 @@ class Page:
         app.page = self
 
     def _open(self, host: str):
-        self.httpd = ThreadingHTTPServer((host, self.port), make_handler(self.app))
-        self.httpd.daemon_threads = True
+        self.httpd = _Server((host, self.port), make_handler(self.app))
         self.host = host
         threading.Thread(target=self.httpd.serve_forever, args=(0.1,), name="web", daemon=True).start()
 

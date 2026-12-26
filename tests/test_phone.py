@@ -88,6 +88,12 @@ class Phone(unittest.TestCase):
         self.assertEqual(self.ask("/", HOME)[0], 403)
         self.assertEqual(config_mod.load(self.path).rigs[0].password, "pwSecret")
 
+    def test_never_waits_for_a_name_lookup(self):
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("looked up this computer's name")):
+            self.switch(True)
+            self.assertEqual(self.ask("/", HOME)[0], 200)
+            self.switch(False)
+
     def test_shows_the_status_and_nothing_private(self):
         self.switch(True)
         self.svc.progress_text = "Copied: Rig A: Secret/file.fit -> Secret/"

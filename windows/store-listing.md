@@ -41,7 +41,7 @@ ZWO and ASIAIR are trademarks of Suzhou ZWO Co., Ltd. Seestar is a trademark of 
 
 ## What’s new in this version
 
-1.2.0: First-time setup is now three steps: it finds your ASIAIRs, you choose a folder, and it copies last night. New: see how the downloads went on your phone, on a view-only page you can turn on in the Alerts tab (off unless you turn it on). Folder names with accents now come through correctly when you choose a folder.
+1.2.1: First-time setup is now three steps: it finds your ASIAIRs, you choose a folder, and it copies last night. New: see how the downloads went on your phone, on a view-only page you can turn on in the Alerts tab (off unless you turn it on). Folder names with accents now come through correctly when you choose a folder.
 
 ## Product features (up to 20, 200 characters each)
 
