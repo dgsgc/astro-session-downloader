@@ -1,19 +1,25 @@
 """The settings and status page: http://localhost:8090
 
-Viewing works from anywhere the page is served to. Changing anything (settings, Download now,
-Find shares) only works from this computer, unless [web] changes_from_lan is on, and only from
-the page itself (a token in the page, and the Origin header checked), so another website can't
-make your browser change it.
+The whole page is for this computer (or everyone, with [web] changes_from_lan). Changing anything
+only works from the page itself (a token in the page, and the Origin header checked), so another
+website can't make your browser change it.
+
+With [web] host "0.0.0.0" ("Let other devices on this network see the status page"), a phone at
+home gets a different, view-only page: view.html, fed by App.view(), which lists what it may show.
+Everything else (settings, logs, folders, addresses, frames) is refused to it.
 """
 
 import dataclasses
 import datetime as _dt
+import ipaddress
 import json
 import logging
 import os
 import platform
+import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -43,24 +49,73 @@ MASK = "••••••"
 SHARED = "/frames"                  # where the Docker image expects the NAS share
 
 
+VIEW_PATHS = {"/", "/index.html", "/view", "/api/view", "/icon.svg"}
+
+
+def _host_name(h) -> str:
+    """The name or address the visitor typed, without the port."""
+    host = h.headers.get("Host", "")
+    return (host[1:host.find("]")] if host.startswith("[") else host.rsplit(":", 1)[0]).lower()
+
+
+def _at_home(ip) -> bool:
+    """An address on a home network (or this computer), never one out on the internet."""
+    return ip.is_loopback or ip.is_link_local or (
+        ip.version == 4 and any(ip in n for n in HOME_NETS)) or (ip.version == 6 and ip in HOME_NET6)
+
+
+HOME_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+HOME_NET6 = ipaddress.ip_network("fc00::/7")
+
+
+def _home_name(name: str) -> bool:
+    """A home address, or this computer's own name (studio, studio.local)."""
+    try:
+        return _at_home(ipaddress.ip_address(name))
+    except ValueError:
+        mine = socket.gethostname().lower().split(".")[0]
+        return name in LOCAL_NAMES or name in (mine, mine + ".local", mine + ".home", mine + ".lan")
+
+
 class App:
     def __init__(self, service: Service):
         self.svc = service
         self.job = GradeJob()
         self.token = secrets.token_urlsafe(24)
+        self.page: Optional["Page"] = None      # what serves it (set by serve)
 
     # --- who may change things ------------------------------------------------------------
+
+    def everyone(self) -> bool:
+        """Whether other computers may use the whole page, settings included."""
+        cfg = self.svc.cfg
+        return bool(cfg and cfg.web.changes_from_lan) or lan_changes_env()
+
+    def access(self, h) -> str:
+        """What this visitor may see: "full", "view" (the status page only) or "" (nothing)."""
+        if self.everyone():
+            return "full"
+        name = _host_name(h)
+        try:
+            ip = ipaddress.ip_address(h.client_address[0])
+            ip = getattr(ip, "ipv4_mapped", None) or ip
+        except ValueError:
+            return ""
+        if ip.is_loopback and name in LOCAL_NAMES:
+            return "full"
+        # The name in the address bar must be this computer's own: otherwise a website could point
+        # its name here and read the page through a browser at home.
+        if self.page and self.page.shared() and _at_home(ip) and _home_name(name):
+            return "view"
+        return ""
 
     def refuse(self, h, post: bool) -> Optional[str]:
         if not post:
             return None
-        cfg = self.svc.cfg
-        if not ((cfg and cfg.web.changes_from_lan) or lan_changes_env()):
+        if not self.everyone():
             if h.client_address[0] not in LOOPBACK:
                 return "Changes only work on the computer the downloader runs on."
-            host = h.headers.get("Host", "")
-            name = host[1:host.find("]")] if host.startswith("[") else host.rsplit(":", 1)[0]
-            if name.lower() not in LOCAL_NAMES:
+            if _host_name(h) not in LOCAL_NAMES:
                 return "Open the page as http://localhost:<port> to make changes."
         if not secrets.compare_digest(h.headers.get("X-ASD-Token", ""), self.token):
             return "Reload the page and try again."
@@ -98,6 +153,39 @@ class App:
             "tonight": svc.tonight(),
             "update": svc.updates.available if cfg.notify.check_updates else None,
             "devices": [d.info() for d in devices.DEVICES.values()],
+            "phone": self.page.phone() if self.page else None,
+        }
+
+    def view(self) -> dict:
+        """What a phone may see. Built up from nothing, so a new setting or message can't slip in:
+        no passwords, alert links, location, addresses, folders, file names or logs."""
+        svc = self.svc
+        cfg = svc.cfg or config_mod.Config()
+        last, tonight, s = svc.last(), svc.tonight(), cfg.schedule
+        m = re.match(r"Copied (\d+) of (\d+)$", svc.progress_text or "")
+        return {
+            "set_up": not cfg.problems() and not svc.config_error,
+            "running": svc.running(),
+            "checking": bool(svc.current and svc.current.check),
+            "done": int(m[1]) if m else None,
+            "total": int(m[2]) if m else None,
+            "at": s.at if s.enabled else "",
+            "last": last and {
+                "result": last.get("result", ""), "title": last.get("title", ""),
+                "finished_epoch": last.get("finished_epoch", 0), "copied": last.get("copied", 0),
+                "size": engine.human(last.get("bytes_copied") or 0),
+                "failed": last.get("failed", 0), "conflicts": last.get("conflicts", 0),
+                "to_check": len(last.get("flagged") or []),
+                "drive_free": engine.human(last["free_bytes"]) if last.get("free_bytes") is not None else "",
+                "rigs": [{"name": r.get("name", ""), "state": r.get("state", ""), "copied": r.get("copied", 0),
+                          "targets": r.get("targets") or {}, "low": r.get("name") in (last.get("low_space") or []),
+                          "free": engine.human(r["free_bytes"]) if r.get("free_bytes") is not None else ""}
+                         for r in last.get("rigs") or []]},
+            "history": [{"result": x.get("result", ""), "finished_epoch": x.get("finished_epoch", 0),
+                         "copied": x.get("copied", 0)} for x in svc.history()[:14]],
+            "tonight": [{"name": n, "online": bool(r.get("online")), "last_change": r.get("last_change"),
+                         "plan_ended": (r.get("plan") or {}).get("plan_ended")}
+                        for n, r in tonight["rigs"].items()] if s.enabled and s.early else [],
         }
 
     def save(self, body: dict) -> dict:
@@ -111,6 +199,8 @@ class App:
         os.makedirs(os.path.dirname(self.svc.config_path) or ".", exist_ok=True)
         config_mod.save(cfg, self.svc.config_path)
         self.svc.reload()
+        if self.page:
+            self.page.follow()
         return {"ok": True, "problems": cfg.problems()}
 
     # --- the three-step first setup -------------------------------------------------------------
@@ -420,8 +510,18 @@ def make_handler(app: App):
 
         def do_GET(self):
             path, _, query = self.path.partition("?")
+            may = app.access(self)
+            if may != "full" and not (may == "view" and path in VIEW_PATHS):
+                self._json(403, {"error": "Only the status can be seen from here." if may else
+                                 "Open the page as http://localhost:<port> on the computer the downloader runs on."})
+                return
             try:
-                if path in ("/", "/index.html"):
+                if path == "/api/view":
+                    self._json(200, app.view())
+                elif path == "/view" or (may == "view" and path in ("/", "/index.html")):
+                    with open(os.path.join(STATIC, "view.html"), "rb") as f:
+                        self._send(200, f.read(), "text/html; charset=utf-8")
+                elif path in ("/", "/index.html"):
                     with open(os.path.join(STATIC, "index.html"), "rb") as f:
                         page = f.read().replace(b"{{TOKEN}}", app.token.encode())
                     self._send(200, page, "text/html; charset=utf-8")
@@ -520,7 +620,70 @@ def make_handler(app: App):
 TOKEN_FILE = ".page-token"
 
 
-def serve(service: Service, host: str, port: int) -> ThreadingHTTPServer:
+class Page:
+    """The page's own small web server. When "Let other devices…" is switched on or off it moves
+    between this computer only (127.0.0.1) and the network, without a restart."""
+
+    def __init__(self, app: App, host: str, port: int):
+        self.app, self.host, self.port = app, host, port
+        self.fixed = bool(os.environ.get("ASD_HOST"))     # a container: the address isn't ours to change
+        self.error = ""
+        self.lock = threading.Lock()
+        self._open(host)
+        self.port = self.httpd.server_address[1]
+        app.page = self
+
+    def _open(self, host: str):
+        self.httpd = ThreadingHTTPServer((host, self.port), make_handler(self.app))
+        self.httpd.daemon_threads = True
+        self.host = host
+        threading.Thread(target=self.httpd.serve_forever, args=(0.1,), name="web", daemon=True).start()
+
+    def follow(self):
+        """Listen where the settings now say. If that fails, stay where it was."""
+        want = self.app.svc.cfg.web.host if self.app.svc.cfg else self.host
+        with self.lock:
+            self.error = ""
+            if self.fixed or want == self.host:
+                return
+            was = self.host
+            self.shutdown()
+            self.server_close()
+            try:
+                self._open(want)
+                log.info("the page now answers on %s", want)
+            except OSError as e:
+                log.warning("the page couldn't answer on %s: %s", want, e)
+                self._open(was)
+                self.error = "Couldn't open the page to your network. It still works on this computer."
+
+    def shared(self) -> bool:
+        return self.host not in LOCAL_NAMES
+
+    def phone(self) -> Optional[dict]:
+        """For the settings page: whether other devices can see it, and the address to open."""
+        if self.fixed:
+            return None
+        address = self.host if self.host not in ("0.0.0.0", "::") else discover.this_address()
+        try:
+            home = bool(address) and _at_home(ipaddress.ip_address(address)) and self.shared()
+        except ValueError:
+            home = False
+        return {"on": self.shared(), "changes": self.app.everyone(), "error": self.error,
+                "address": f"http://{address}:{self.port}" if home else ""}
+
+    @property
+    def server_address(self):
+        return self.httpd.server_address
+
+    def shutdown(self):
+        self.httpd.shutdown()
+
+    def server_close(self):
+        self.httpd.server_close()
+
+
+def serve(service: Service, host: str, port: int) -> Page:
     app = App(service)
     # The Mac menu's "Download Now" reads the token from here (only this user can read it).
     try:
@@ -530,7 +693,4 @@ def serve(service: Service, host: str, port: int) -> ThreadingHTTPServer:
             f.write(f"{port} {app.token}\n")
     except OSError:
         log.warning("couldn't write %s", TOKEN_FILE)
-    httpd = ThreadingHTTPServer((host, port), make_handler(app))
-    httpd.daemon_threads = True
-    threading.Thread(target=httpd.serve_forever, name="web", daemon=True).start()
-    return httpd
+    return Page(app, host, port)

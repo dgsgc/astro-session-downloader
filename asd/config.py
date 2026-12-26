@@ -75,9 +75,9 @@ class Notify:
 
 @dataclass
 class Web:
-    host: str = "127.0.0.1"         # "0.0.0.0" to open the page from other computers on your network
+    host: str = "127.0.0.1"         # "0.0.0.0": other devices at home can see the view-only status page
     port: int = 8090
-    changes_from_lan: bool = False  # True: other computers can also change settings and start downloads
+    changes_from_lan: bool = False  # True, with the above: other computers get the whole page, settings included
 
 
 @dataclass

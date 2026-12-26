@@ -115,7 +115,8 @@ footer.nosave:not(.dirty) #btn-save { display: none; }
 footer.dirty { border-top-color: var(--amber); }
 footer.dirty #save-msg { color: var(--amber-lt); }
 footer.dirty #btn-save { box-shadow: 0 0 0 3px rgba(224,164,64,.45); }
-.hidden { display: none !important; }
+.hidden, .gone { display: none !important; }
+.msg a { color: inherit; }
 /* The three-step first setup, instead of the tabs */
 body.first #tabs, body.first [data-tab], body.first #settings, body.first #btn-save, body.first #save-msg { display: none !important; }
 body:not(.first) #first { display: none; }
@@ -284,6 +285,13 @@ code { font-size: 13px; }
   <div class="msg" id="notify-msg"></div>
 </section>
 
+<section data-tab="alerts" id="phone-section">
+  <h2>See it on your phone</h2>
+  <label class="inline"><input type="checkbox" id="phone_view"> Let other devices on this network see the status page</label>
+  <div class="hint">Off unless you turn it on. Anyone on the same Wi-Fi can then open a small page that shows how the downloads went: your devices' names, the targets, how many frames, and the space left. They can't start or stop anything, change settings, or see your frames, folders, passwords, alert links or location. It has no password, so turn it off on a laptop you take to other networks.</div>
+  <div class="msg" id="phone-msg" role="status"></div>
+</section>
+
 <section data-tab="history">
   <h2>History</h2>
   <table id="history"><thead><tr><th>Finished</th><th>Result</th><th>Copied</th><th>Summary</th></tr></thead><tbody></tbody></table>
@@ -336,6 +344,7 @@ code { font-size: 13px; }
 <script>
 "use strict";
 const TOKEN = "{{TOKEN}}";
+const LOOPBACK = ["127.0.0.1", "localhost", "::1"];
 const $ = (id) => document.getElementById(id);
 let state = null, dirty = false, polling = null, shownConfig = "";
 
@@ -391,8 +400,27 @@ function renderStatus() {
     `<td>${h.copied}</td><td>${esc(h.lines.join(" · "))}</td></tr>`).join("");
   $("history-empty").classList.toggle("hidden", s.history.length > 0);
   renderTonight(s);
+  renderPhone(s.phone);
   $("config-path").textContent = s.config_path;
   $("version").textContent = s.version;
+}
+
+// Hidden in Docker, where the container's own settings decide who can open the page.
+function renderPhone(p) {
+  $("phone-section").classList.toggle("gone", !p);
+  if (!p) return;
+  const here = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname), m = $("phone-msg");
+  $("phone_view").disabled = !here;     // switching it off from another computer would lock you out
+  m.className = "msg" + (p.error ? " bad" : p.on ? " good" : "");
+  if (p.error) m.textContent = p.error;
+  else if (!p.on) m.textContent = "";
+  else {
+    m.innerHTML = (p.address ? `On. On your phone, joined to the same Wi-Fi, open <a href="${esc(p.address)}" target="_blank" rel="noopener"><b>${esc(p.address)}</b></a>`
+      : "On, but this computer doesn't seem to be on a home network, so there's no address to open.") +
+      (p.changes ? "<br><b>Other devices can also change settings and start downloads</b>, because <code>changes_from_lan</code> is on in the settings file." : "") +
+      (state.system === "Windows" ? "<br>If Windows asks about its firewall, allow it on private networks. Without that, the phone can't reach the page." : "") +
+      (here ? "" : "<br>To turn this off, open the page on the computer the downloader runs on.");
+  }
 }
 
 function hhmm(t) { return t ? new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : ""; }
@@ -464,6 +492,7 @@ function fillForm(c) {
   $("attach_report").checked = c.notify.attach_report;
   $("rig_low_gb").value = c.notify.rig_low_gb;
   $("check_updates").checked = c.notify.check_updates;
+  $("phone_view").checked = !LOOPBACK.includes(c.web.host);
   $("rigs").innerHTML = "";
   (c.rig.length ? c.rig : []).forEach(addRig);
   if (!c.rig.length) addRig({name: "ASIAIR", scope: "", host: "", share: "EMMC Images", enabled: true});
@@ -531,6 +560,11 @@ function readForm() {
   c.notify.attach_report = $("attach_report").checked;
   c.notify.rig_low_gb = Number($("rig_low_gb").value || 0);
   c.notify.check_updates = $("check_updates").checked;
+  const shared = !LOOPBACK.includes(c.web.host);
+  if ($("phone_view").checked !== shared) {      // view only, whichever way it's switched
+    c.web.host = shared ? "127.0.0.1" : "0.0.0.0";
+    c.web.changes_from_lan = false;
+  }
   c.rig = [...document.querySelectorAll("#rigs .rig")].map(el => {
     const v = (k) => el.querySelector(".f-" + k).value.trim();
     const device = el.querySelector(".f-device").value || "asiair";

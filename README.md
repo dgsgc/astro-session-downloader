@@ -127,7 +127,11 @@ If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.2
 
 **How do I hear about new versions?** Once a day the app asks GitHub for the latest version number (nothing about you is sent). When there's a newer one, the page and the menu say so, with a link to download it; install it over the old one and your settings are kept. Turn it off under **Alerts**.
 
-**Can I open the page from my phone?** Set `host = "0.0.0.0"` under `[web]` in the settings file to view it from other devices on your network. Changing settings still only works on the computer it runs on, unless you also set `changes_from_lan = true`.
+**Can I open the page from my phone?** Yes, a view-only status page. In **Alerts**, turn on **Let other devices on this network see the status page**, then **Save settings**: it shows the address to open on your phone, which must be on the same Wi-Fi. It's off unless you turn it on. If Windows asks about its firewall, allow private networks.
+
+Anyone on that Wi-Fi can open the page, and it has no password. It shows your devices' names, the targets, how many frames were copied, and the space left. It can't start or stop a download or change a setting, and it never shows your frames, folders, passwords, alert links, location or your devices' addresses. Turn it off on a laptop you take to other networks.
+
+To let other computers use the whole page, settings included, also set `changes_from_lan = true` under `[web]` in the settings file. Only do that on a network you trust. (Docker works this way already, because a NAS has no screen of its own; so does the Linux installer if you say yes to its question.)
 
 **Mac: “macOS blocked access” with an external drive.** When run from source in the background, macOS can silently refuse Python access to external drives. Add your Python to System Settings → Privacy & Security → Full Disk Access. The Mac app asks for access properly instead.
 

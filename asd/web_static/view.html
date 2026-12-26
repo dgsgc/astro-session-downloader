@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Astro Session Downloader</title>
+<link rel="icon" href="/icon.svg">
+<style>
+/* The view-only page other devices see. Colours as in index.html. */
+:root { --accent: #a98bf0; --bg: #0f1216; --row: #171b21; --line: #2a3038; --text: #e6e9ee; --text2: #a9b2bf;
+  --muted: #8a94a3; --green: #4fb06d; --green-lt: #6fcf87; --amber: #e0a440; --amber-lt: #fac775; --red: #e5534b;
+  --red-lt: #f7c1c1; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: max(14px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 17px; font-weight: 700; color: var(--accent); margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+h1 img { width: 26px; height: 26px; }
+h2 { font-size: 15px; font-weight: 650; color: var(--text2); margin: 0 0 6px; }
+section { background: var(--row); border-radius: 14px; padding: 18px; margin: 0 0 14px; }
+.top { display: flex; gap: 12px; align-items: flex-start; }
+.dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 9px; flex: none; background: var(--muted); }
+.dot.ok, .dot.idle { background: var(--green); } .dot.partial { background: var(--amber); }
+.dot.failed { background: var(--red); } .dot.running { background: var(--green-lt); }
+.title { font-weight: 700; font-size: 24px; line-height: 1.2; letter-spacing: -.01em; }
+.sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.note { color: var(--amber-lt); font-size: 15px; margin-top: 10px; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); margin-top: 14px; overflow: hidden; }
+.bar div { height: 100%; background: var(--green-lt); }
+.item { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.item:first-of-type { border-top: 0; }
+.item > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.item > :last-child { text-align: right; flex: none; max-width: 50%; }
+.item small { display: block; color: var(--muted); font-size: 13.5px; }
+.warn { color: var(--amber-lt); } .bad { color: var(--red-lt); }
+.hidden { display: none; }
+footer { color: var(--muted); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+<h1><img src="/icon.svg" alt="">Astro Session Downloader</h1>
+<section><div class="top"><div class="dot" id="dot"></div><div style="flex:1;min-width:0">
+  <div class="title" id="title" role="status">Loading…</div>
+  <div class="sub" id="sub"></div>
+</div></div>
+<div class="bar hidden" id="bar"><div></div></div>
+<div class="note hidden" id="note"></div></section>
+<section class="hidden" id="rigs"><h2>Your devices</h2><div></div></section>
+<section class="hidden" id="tonight"><h2>Tonight</h2><div></div></section>
+<section class="hidden" id="history"><h2>Earlier downloads</h2><div></div></section>
+<footer id="foot">View only. Change things on its own computer.</footer>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const NICE = {ok: "OK", idle: "Night off", partial: "Needs a look", failed: "Failed"};
+const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+const time = (t) => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+const day = (t) => new Date(t * 1000).toLocaleDateString([], {weekday: "short", day: "numeric", month: "short"});
+const item = (a, small, b, small2, cls) => `<div class="item"><div>${esc(a)}${small ? `<small>${esc(small)}</small>` : ""}</div>` +
+  `<div class="${cls || ""}">${esc(b)}${small2 ? `<small>${esc(small2)}</small>` : ""}</div></div>`;
+let timer;
+
+function list(id, rows) {
+  $(id).classList.toggle("hidden", !rows.length);
+  $(id).lastElementChild.innerHTML = rows.join("");
+}
+
+function show(s) {
+  const l = s.last, notes = [];
+  $("dot").className = "dot " + (s.running ? "running" : l ? l.result : "");
+  const counting = s.running && !s.checking && s.total;
+  $("bar").classList.toggle("hidden", !counting);
+  if (counting) $("bar").firstElementChild.style.width = 100 * s.done / s.total + "%";
+  if (s.running) {
+    $("title").textContent = s.checking ? "Checking…" : "Downloading…";
+    $("sub").textContent = counting ? `${s.done} of ${n(s.total, "frame", "frames")}` : "Getting ready";
+  } else if (l) {
+    $("title").textContent = l.title;
+    $("sub").textContent = `${day(l.finished_epoch)}, ${time(l.finished_epoch)}` + (l.copied ? ` · ${n(l.copied, "frame", "frames")}, ${l.size}` : "");
+    if (l.failed) notes.push(`${n(l.failed, "frame", "frames")} didn't copy.`);
+    if (l.conflicts) notes.push(`${n(l.conflicts, "frame has", "frames have")} the same name as a different file.`);
+    if (["failed", "partial"].includes(l.result)) notes.push("Open the downloader on its computer to see what happened.");
+    if (l.to_check) notes.push(`${n(l.to_check, "frame", "frames")} to check for quality.`);
+  } else {
+    $("title").textContent = s.set_up ? "Ready" : "Not set up yet";
+    $("sub").textContent = s.set_up && s.at ? `The first download will run at ${s.at}.` : "";
+  }
+  $("note").textContent = notes.join(" ");
+  $("note").classList.toggle("hidden", !notes.length);
+  list("rigs", l && !s.running ? l.rigs.map(r => item(r.name,
+    Object.entries(r.targets).map(([t, c]) => `${t}: ${c}`).join(", "),
+    r.state === "off" ? "Off" : r.state === "ready" ? (r.copied ? `${r.copied} new` : "Nothing new") : "Skipped",
+    r.free ? `${r.free} free` + (r.low ? ", running low" : "") : "",
+    r.low || !["off", "ready"].includes(r.state) ? "warn" : "")).concat(
+    l.drive_free ? [item("Your drive", "", `${l.drive_free} free`)] : []) : []);
+  list("tonight", s.tonight.map(r => item(r.name, "",
+    r.plan_ended ? `Plan ended ${time(r.plan_ended)}` : r.online ? "On" : "Off",
+    r.last_change ? `last new frame ${time(r.last_change)}` : "")));
+  list("history", s.history.slice(1).map(h => item(day(h.finished_epoch), time(h.finished_epoch),
+    h.copied ? n(h.copied, "frame", "frames") : NICE[h.result] || h.result,
+    h.copied && h.result !== "ok" ? NICE[h.result] : "", h.result === "failed" ? "bad" : h.result === "partial" ? "warn" : "")));
+}
+
+async function refresh() {
+  clearTimeout(timer);
+  let wait = 15000;
+  try {
+    const r = await fetch("/api/view", {cache: "no-store"});
+    if (!r.ok) throw new Error();
+    const s = await r.json();
+    show(s);
+    if (s.running) wait = 2000;
+  } catch (e) {
+    $("dot").className = "dot";
+    $("title").textContent = "Can't reach the downloader";
+    $("sub").textContent = "Its computer may be asleep, or this page may have been switched off.";
+  }
+  timer = setTimeout(refresh, wait);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+refresh();
+</script>
+</body>
+</html>

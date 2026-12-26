@@ -63,9 +63,9 @@ rig_low_gb = 10           # remind you to clear a device once it has less than t
 check_updates = true      # once a day, ask GitHub whether a newer version is out (sends nothing about you)
 
 [web]
-host = "127.0.0.1"        # "0.0.0.0": open the page from other computers on your network too
+host = "127.0.0.1"        # "0.0.0.0": other devices on your network can see a view-only status page (no password)
 port = 8090
-changes_from_lan = false  # true: other computers can change settings and start downloads too
+changes_from_lan = false  # true, with the above: other computers get the whole page and can change everything
 
 # One [[rig]] block per ASIAIR or other device.
 [[rig]]
