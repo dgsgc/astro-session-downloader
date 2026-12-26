@@ -28,6 +28,7 @@ Project page: https://astroimagingtools.com/astro-session-downloader/
 | **Runs on** | Mac with Apple Silicon, Windows 10, Docker on Linux, Raspberry Pi (installing and running) | Intel Mac, Windows 11, Docker on a NAS (Synology, QNAP, Unraid, TrueNAS and others) |
 | **Copying** | Light frames, checked copies, starting when plans end | Flats and dark flats, starting at dawn |
 | **Alerts** | On the computer | Phone (ntfy) and Discord |
+| **Setup and status** | The settings page, setting up by hand | The three-step first setup, the status page on a phone |
 
 ## Install
 

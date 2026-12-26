@@ -29,6 +29,7 @@ Astro Session Downloader runs quietly in the background on your PC. Once imaging
 • An optional extra, off until you ask for it: grading. Each frame is measured, and any spoilt by cloud, wind or soft focus are shown with charts and previews. Nothing is deleted: you decide.
 • Nights off are normal: rigs switched off give a calm “nothing to download”, not an error.
 • Phone alerts through the free ntfy app, or Discord.
+• See how it went on your phone: an optional view-only page for your home network, off unless you turn it on.
 
 Also reads, still in testing: Seestar (S50, S30), StellarMate and Astroberry (KStars/Ekos), and any shared folder of FITS frames.
 
@@ -40,7 +41,7 @@ ZWO and ASIAIR are trademarks of Suzhou ZWO Co., Ltd. Seestar is a trademark of 
 
 ## What’s new in this version
 
-1.1.2: Grading frames is now an optional extra. New installs start with it off: tick “Also grade the frames” in the settings if you want it. If you’re updating, your setting is kept. Frame Quality is now under More in the menu. The settings page marks the devices that are still in testing.
+1.2.0: First-time setup is now three steps: it finds your ASIAIRs, you choose a folder, and it copies last night. New: see how the downloads went on your phone, on a view-only page you can turn on in the Alerts tab (off unless you turn it on). Folder names with accents now come through correctly when you choose a folder.
 
 ## Product features (up to 20, 200 characters each)
 
