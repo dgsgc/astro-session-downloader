@@ -449,6 +449,8 @@ class EarlyRun(Base):
             tick(at(21, 6))
             self.assertIn("still saving", self.svc.early_reason)
             tick(at(21, 7))                                # not time to look again yet
+            self.assertTrue(wait_for(lambda: getattr(self.svc.planwatch.get("ASIAIR mini"), "connected", False)),
+                            "listening by now (in a real night, minutes have passed)")
             tick(at(21, 30))
             self.assertIn("waiting for its plan to end", self.svc.early_reason)
             self.assertTrue(wait_for(lambda: self.fake.clients))

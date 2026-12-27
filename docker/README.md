@@ -50,6 +50,10 @@ astro-session-downloader .` in the app's folder.
      until you ask for them.
 4. **Alerts,** if you'd like them: phone (ntfy) or Discord, in the **Alerts** tab. “Alert on this
    computer” does nothing on a NAS.
+5. **On your phone,** `http://<your NAS>:8090/view` is a small view-only status page. The main address
+   opens the whole page, settings included, for anyone on your home network. To make it view only
+   for everyone once it's set up, add `ASD_CHANGES_FROM_LAN: "0"` under `environment:` (with plain
+   Docker, `-e ASD_CHANGES_FROM_LAN=0`); take it out again to change a setting.
 
 With plain Docker instead of compose:
 

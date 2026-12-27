@@ -12,7 +12,7 @@
 - **Phone alerts** through the free [ntfy](https://ntfy.sh) app, or Discord, with a reminder when an ASIAIR is running out of space.
 - **Mac, Windows, a NAS (Docker), Linux and Raspberry Pi:** see [what's proven](#whats-proven).
 
-**An optional extra: grading.** Tick **Also grade the frames** and each light frame copied is measured too (stars, HFR, star shape, sky and, with [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/), its guiding RMS), and ones spoilt by cloud, wind or lost guiding are flagged for you to check, with charts and previews. It's off until you ask for it. “Grade a folder…” (or `asd grade <folder>`) does the same for frames you already have. Nothing is deleted or moved: you decide.
+**An optional extra: grading.** Tick **Also grade the frames** and each light frame copied is measured too (stars, HFR, star shape and sky), and ones that look spoilt, by cloud or wind for example, are flagged for you to check, with charts and previews. It's off until you ask for it. “Grade a folder…” (or `asd grade <folder>`) does the same for frames you already have. Nothing is deleted or moved: you decide.
 
 Project page: https://astroimagingtools.com/astro-session-downloader/
 
