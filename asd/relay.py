@@ -80,8 +80,9 @@ def parse(buf: bytes) -> List[Tuple[int, Dict[str, str]]]:
     return [(port, txt.get(name, {})) for name, port in srv.items()]
 
 
-def browse(timeout: float = BROWSE_S) -> List[Tuple[str, int]]:
-    """(address, web port) of each Astro Rig Monitor with a relay that answers within timeout."""
+def browse(timeout: float = BROWSE_S, any_monitor: bool = False) -> List[Tuple[str, int]]:
+    """(address, web port) of each Astro Rig Monitor with a relay that answers within timeout
+    (any_monitor: with or without a relay)."""
     found = []
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -99,7 +100,7 @@ def browse(timeout: float = BROWSE_S) -> List[Tuple[str, int]]:
             except (ValueError, IndexError, struct.error):
                 continue
             for port, kv in answers:
-                if kv.get("relay") == "1" and (addr, port) not in found:
+                if (any_monitor or kv.get("relay") == "1") and (addr, port) not in found:
                     found.append((addr, port))
     except OSError:
         pass

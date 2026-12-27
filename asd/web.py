@@ -25,12 +25,13 @@ import subprocess
 import sys
 import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 
 from . import __version__
 from . import config as config_mod
-from . import devices, discover, engine, notify, sources
+from . import devices, discover, engine, notify, sources, suite
 from .service import Service, due
 
 log = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ MASK = "••••••"
 SHARED = "/frames"                  # where the Docker image expects the NAS share
 
 
-VIEW_PATHS = {"/", "/index.html", "/view", "/api/view", "/icon.svg"}
+VIEW_PATHS = {"/", "/index.html", "/view", "/api/view", "/api/suite", "/icon.svg"}
 
 
 def _host_name(h) -> str:
@@ -84,6 +85,7 @@ class App:
         self.job = GradeJob()
         self.token = secrets.token_urlsafe(24)
         self.page: Optional["Page"] = None      # what serves it (set by serve)
+        self.monitor = suite.Monitor()          # Astro Rig Monitor, if there's one at home
 
     # --- who may change things ------------------------------------------------------------
 
@@ -203,6 +205,25 @@ class App:
         if self.page:
             self.page.follow()
         return {"ok": True, "problems": cfg.problems()}
+
+    # --- alongside Astro Rig Monitor (suite.py) ---------------------------------------------------
+
+    def find_devices(self) -> dict:
+        """The imaging devices on the network, and any ASIAIRs Astro Rig Monitor already has."""
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            looking = pool.submit(self.monitor.find, True)
+            out = discover.find()
+            monitor = looking.result()
+        rows = suite.merge(out.get("found") or [], monitor)
+        if rows:
+            out = {**out, "ok": True, "found": rows}
+        out["monitor"] = bool(monitor and monitor["rigs"])
+        return out
+
+    def companion(self) -> dict:
+        """Where Astro Rig Monitor's page is, for the link under the status."""
+        m = self.monitor.find()
+        return {"found": bool(m), "address": m["address"] if m else "", "port": m["port"] if m else 0}
 
     # --- the three-step first setup -------------------------------------------------------------
 
@@ -519,6 +540,8 @@ def make_handler(app: App):
             try:
                 if path == "/api/view":
                     self._json(200, app.view())
+                elif path == "/api/suite":
+                    self._json(200, suite.about(app.svc.cfg, __version__, may == "full" and _home_name(_host_name(self))))
                 elif path == "/view" or (may == "view" and path in ("/", "/index.html")):
                     with open(os.path.join(STATIC, "view.html"), "rb") as f:
                         self._send(200, f.read(), "text/html; charset=utf-8")
@@ -585,7 +608,9 @@ def make_handler(app: App):
                     app.svc.stop_run()
                     self._json(200, {"ok": True})
                 elif path in ("/api/find-devices", "/api/find-asiairs"):
-                    self._json(200, discover.find())
+                    self._json(200, app.find_devices())
+                elif path == "/api/companion":
+                    self._json(200, app.companion())
                 elif path == "/api/listing":
                     self._json(200, app.listing(body))
                 elif path == "/api/find-shares":

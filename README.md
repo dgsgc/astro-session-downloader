@@ -126,6 +126,8 @@ If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.2
 
 **How does Find devices work?** ASIAIRs don't announce themselves, so it tries every address on your home network for file sharing, then for an ASIAIR's guiding port (4400) or a Seestar's (4700), and asks your router for each one's name (which is how it knows a StellarMate or Astroberry). It only opens and closes connections: nothing is sent. It takes a few seconds, and finds only devices that are on and joined to your home Wi-Fi. Check the device type of each one it adds.
 
+**Does it work with Astro Rig Monitor?** Yes. They're separate apps, and each works without the other. If [Astro Rig Monitor](https://astroimagingtools.com/astro-rig-monitor/) is running on your home network, **Find devices** and the first setup also offer the ASIAIRs it knows, with the names you gave them there; you choose which to keep. The Status tab links to its page. Neither app changes the other's settings. (With an older monitor this needs its relay turned on.)
+
 **How do I hear about new versions?** Once a day the app asks GitHub for the latest version number (nothing about you is sent). When there's a newer one, the page and the menu say so, with a link to download it; install it over the old one and your settings are kept. Turn it off under **Alerts**.
 
 **Can I open the page from my phone?** Yes, a view-only status page. In **Alerts**, turn on **Let other devices on this network see the status page**, then **Save settings**: it shows the address to open on your phone, which must be on the same Wi-Fi. It's off unless you turn it on. If Windows asks about its firewall, allow private networks.
@@ -163,6 +165,7 @@ The tests build fake ASIAIR folders (and, on a Mac, a temporary exFAT disk) and 
 | `asd/service.py` | The daily schedule and catch-up |
 | `asd/early.py`, `asd/sun.py` | Starting early: when every rig has finished, and dawn |
 | `asd/planwatch.py`, `asd/relay.py` | Hearing each ASIAIR's plan end through Astro Rig Monitor's relay |
+| `asd/suite.py` | Working alongside Astro Rig Monitor: `/api/suite`, and offering its ASIAIRs |
 | `asd/mdns.py` | Looking up `.local` names where the system can't (in Docker, for example) |
 | `asd/updates.py` | The once-a-day new-version check |
 | `asd/web.py`, `asd/web_static/` | The settings page |

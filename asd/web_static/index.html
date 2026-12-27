@@ -209,6 +209,7 @@ code { font-size: 13px; }
     <pre id="log" class="hidden"></pre>
   </details>
 </section>
+<p class="lead hidden" id="companion"></p>
 <p class="lead">Copies last night's light frames (and flats, if you like) off your ASIAIRs (or Seestar, StellarMate and others) every morning, or as soon as imaging is over, checks every copy and tells you what arrived. It only reads from them: nothing on them is ever deleted or changed.</p>
 </div>
 
@@ -227,7 +228,7 @@ code { font-size: 13px; }
   <label class="inline"><input type="checkbox" id="copy_flats"> Also copy flats and dark flats</label>
   <div class="hint">They go into a <code>Flats</code> folder (or <code>Dark Flats</code>) inside each session the rig shot that night. Darks and bias frames are never copied.</div>
   <label class="inline"><input type="checkbox" id="copy_grade"> Also grade the frames (optional extra)</label>
-  <div class="hint">Off unless you tick it. Measures the stars in each light frame copied, adds the guiding from Astro Rig Monitor if it's running, and flags frames spoilt by cloud, wind or lost guiding. They're listed in the alert and on the Frame quality page, and saved in <code>grades.csv</code> in each session folder. Nothing is deleted or moved. To try it on frames you already have, use <a href="/frames">Grade a folder</a>.</div>
+  <div class="hint">Off unless you tick it. Measures the stars in each light frame copied, and flags ones that look spoilt, by cloud or wind for example. They're listed in the alert and on the Frame quality page, and saved in <code>grades.csv</code> in each session folder. Nothing is deleted or moved. To try it on frames you already have, use <a href="/frames">Grade a folder</a>.</div>
   <div class="row">
     <div><label for="min_free_gb">Keep this much space free (GB)</label><input type="number" id="min_free_gb" min="0" step="1"></div>
   </div>
@@ -454,6 +455,20 @@ function examplePaths(system, container) {
   const [root, drive] = container ? ["/frames", "/frames"] : (EXAMPLES[system] || EXAMPLES.Darwin);
   $("download_root").placeholder = root;
   $("volume_path").placeholder = drive;
+}
+
+// Astro Rig Monitor, a separate app: a link to it if it's running at home, otherwise to its website.
+async function companion() {
+  const p = $("companion");
+  let j;
+  try { j = await api("/api/companion", {}); } catch (e) { return; }
+  const a = document.createElement("a");
+  a.target = "_blank"; a.rel = "noopener";
+  const host = LOOPBACK.includes(j.address) ? location.hostname : j.address;   // on the downloader's own computer
+  a.href = j.found ? `http://${host}:${j.port}/` : "https://astroimagingtools.com/astro-rig-monitor/";
+  a.textContent = j.found ? "Open Astro Rig Monitor" : "Astro Rig Monitor";
+  p.replaceChildren(...(j.found ? [a, " to watch your guiding live."] : ["Want to watch your guiding live? ", a, " is a free app that works alongside this one."]));
+  p.classList.remove("hidden");
 }
 
 async function refresh() {
@@ -695,9 +710,9 @@ $("btn-find-rigs").onclick = async () => {
     for (const d of fresh) {
       const info = (state.devices || []).find(x => x.key === d.device) || {label: d.device, share: ""};
       const b = document.createElement("button"); b.type = "button";
-      b.textContent = d.host + " · " + info.label.split(" (")[0] + (d.name ? " (" + d.name + ")" : "");
+      b.textContent = d.host + " · " + info.label.split(" (")[0] + (d.rig || d.name ? " (" + (d.rig || d.name) + ")" : "") + (d.away ? ", not found just now" : "");
       b.onclick = () => {
-        addRig({host: d.host, device: d.device, share: info.share, enabled: true}); markDirty(); b.remove();
+        addRig({host: d.host, device: d.device, share: info.share, name: d.rig || "", scope: d.scope || "", enabled: true}); markDirty(); b.remove();
         const added = [...document.querySelectorAll("#rigs .rig")].pop();
         added?.querySelector(".f-name").focus();
         if (!out.children.length) msg.textContent = "";
@@ -798,8 +813,9 @@ const deviceInfo = (key) => (state.devices || []).find(x => x.key === key) || {k
 function firstDevice(d) {
   const info = deviceInfo(d.device), kind = info.label.split(" (")[0];
   const taken = new Set([...document.querySelectorAll(".found .g-name")].map(i => i.value));
-  let name = kind, n = 2;
-  while (taken.has(name)) name = `${kind} ${n++}`;
+  const base = d.rig || kind;
+  let name = base, n = 2;
+  while (taken.has(name)) name = `${base} ${n++}`;
   const el = document.createElement("div");
   el.className = "found"; el.dataset.device = d.device;
   el.innerHTML = `<label class="inline"><span><span class="g-kind"></span> <span class="where"></span></span><input type="checkbox" class="g-on" checked></label>
@@ -812,7 +828,7 @@ function firstDevice(d) {
     </div><div class="msg g-msg"></div></div>`;
   const q = (c) => el.querySelector(c);
   q(".g-kind").textContent = kind + (info.tested ? "" : " (testing)");
-  q(".where").textContent = d.host || "";
+  q(".where").textContent = (d.host || "") + (d.away ? " · not found just now" : "");
   q(".g-host").value = d.host || "";
   q(".g-hostbox").classList.toggle("hidden", !!d.host);
   q(".g-name").value = name;
@@ -852,7 +868,7 @@ async function firstFind() {
     const fresh = (j.found || []).filter(d => !have.has(d.host));
     const looking = fresh.map(d => firstDevice(d));
     if (j.found && j.found.length) {
-      m.textContent = `Found ${j.found.length}. Untick any you don't want.`; m.className = "msg good";
+      m.textContent = `Found ${j.found.length}. Untick any you don't want.` + (j.monitor ? " Names are from Astro Rig Monitor." : ""); m.className = "msg good";
     } else {
       m.textContent = j.error || j.hint || "Nothing found. Is it switched on, and joined to your home Wi-Fi (station mode in the ASIAIR app)? If so, search again or type its address.";
       m.className = "msg bad";
@@ -1009,7 +1025,7 @@ showTab(location.hash.slice(1));
 
 window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
-refresh().catch(e => { $("st-title").textContent = "Can't reach the downloader: " + e.message; });
+refresh().then(companion).catch(e => { $("st-title").textContent = "Can't reach the downloader: " + e.message; });
 </script>
 </body>
 </html>
