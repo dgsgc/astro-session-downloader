@@ -1,6 +1,6 @@
-"""Grading light frames on the copies: star count, HFR, star shape and sky background, plus the
-guiding RMS from Astro Rig Monitor when it has it. Frames well outside the rest of the night's
-frames of the same target, filter and exposure are flagged, with a likely reason.
+"""Grading light frames on the copies: star count, HFR, star shape and sky background. Frames well
+outside the rest of the night's frames of the same target, filter and exposure are flagged, with a
+likely reason.
 
 Only reads: nothing on the device or the drive is changed or deleted. The grades go in a
 grades.csv in each session folder (rewritten each time that folder gets new frames).
@@ -202,7 +202,7 @@ def measure_file(path: str) -> Measure:
 # --- grading a session folder -------------------------------------------------------------------
 
 FIELDS = ["file", "date_obs", "filter", "exposure_s", "stars", "hfr", "shape", "background",
-          "rms_total", "rms_ra", "rms_dec", "star_lost", "flag", "reason"]
+          "flag", "reason"]
 
 
 @dataclass
@@ -215,10 +215,6 @@ class Row:
     hfr: Optional[float] = None
     shape: Optional[float] = None
     background: Optional[float] = None
-    rms_total: Optional[float] = None
-    rms_ra: Optional[float] = None
-    rms_dec: Optional[float] = None
-    star_lost: Optional[int] = None
     flag: str = ""
     reason: str = ""
 
@@ -252,9 +248,9 @@ def load_grades(folder: str, store: Optional[str] = None) -> Dict[str, Row]:
                 if not d.get("file"):
                     continue
                 r = Row(d["file"], d.get("date_obs", ""), d.get("filter", ""), d.get("exposure_s", ""))
-                for k in ("hfr", "shape", "background", "rms_total", "rms_ra", "rms_dec"):
+                for k in ("hfr", "shape", "background"):
                     setattr(r, k, _num(d.get(k)))
-                r.stars, r.star_lost = _num(d.get("stars"), int), _num(d.get("star_lost"), int)
+                r.stars = _num(d.get("stars"), int)
                 r.flag, r.reason = d.get("flag", ""), d.get("reason", "")
                 out[r.file] = r
     except FileNotFoundError:
@@ -283,7 +279,6 @@ def flag_group(rows: List[Row]):
     h_med, h_sd = _robust(r.hfr for r in rows)
     e_med, e_sd = _robust(r.shape for r in rows)
     b_med, b_sd = _robust(r.background for r in rows)
-    g_med, g_sd = _robust(r.rms_total for r in rows)
     for r in rows:
         why = []
         # Cloud comes and goes; the slow fall in stars as a target sinks stays well above this.
@@ -293,10 +288,6 @@ def flag_group(rows: List[Row]):
             why.append("cloud" if bright or (r.background or 0) >= b_med else "few stars")
         elif bright:
             why.append("bright sky")
-        if r.star_lost:
-            why.append("star lost")
-        elif g_med and r.rms_total is not None and r.rms_total > max(g_med + 4 * (g_sd or 0), 1.6 * g_med):
-            why.append("guiding")
         if not few:
             trailed = e_med and r.shape is not None and r.shape > max(e_med + 4 * (e_sd or 0), e_med + 0.15)
             soft = h_med and r.hfr is not None and r.hfr > max(h_med + 4 * (h_sd or 0), 1.25 * h_med)
@@ -346,11 +337,10 @@ def _is_light(name: str) -> bool:
     return n.endswith((".fit", ".fits")) and not n.startswith((".", "flat", "dark", "bias"))
 
 
-def grade_folder(folder: str, guiding=None, stop=lambda: False, store: Optional[str] = None,
+def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
                  measured=lambda: None) -> FolderGrades:
-    """Measure the light frames in one folder that haven't been measured yet, add the guiding figures
-    (guiding(date_obs, exposure_s, file) -> dict or None), flag outliers and save the grades: to
-    grades.csv in the folder, or to store. measured() is called after each frame measured."""
+    """Measure the light frames in one folder that haven't been measured yet, flag outliers
+    and save the grades: to grades.csv in the folder, or to store. measured() is called after each frame measured."""
     old = load_grades(folder, store)
     out = FolderGrades(folder)
     rows: List[Row] = []
@@ -374,11 +364,6 @@ def grade_folder(folder: str, guiding=None, stop=lambda: False, store: Optional[
                 measured()
             except Exception as e:
                 log.warning("couldn't measure %s: %s", name, e)
-        if guiding and r.rms_total is None and not r.star_lost and r.date_obs:
-            g = guiding(r.date_obs, _num(r.exposure_s), name)
-            if g:
-                r.rms_total, r.rms_ra, r.rms_dec = g.get("rms_total"), g.get("rms_ra"), g.get("rms_dec")
-                r.star_lost = g.get("star_lost")
         rows.append(r)
     for g in _groups(rows).values():
         flag_group(g)
@@ -558,7 +543,7 @@ def report(folder: str, store: Optional[str] = None) -> dict:
     out = []
     for (night, filt, exp), rs in sorted(_groups(rows).items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
         med = {}
-        for k in ("stars", "hfr", "shape", "background", "rms_total"):
+        for k in ("stars", "hfr", "shape", "background"):
             m, _ = _robust(getattr(r, k) for r in rs)
             med[k] = None if m is None else round(m, 2)
         out.append({"night": night, "filter": filt, "exposure_s": _num(exp), "median": med,

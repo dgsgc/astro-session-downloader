@@ -231,7 +231,6 @@ async function show(key) {
   const t0 = times[0], t1 = times[times.length - 1];
   const nights = [...new Set(rep.groups.map(g => g.night).filter(Boolean))];
   const span = !times.length ? "" : nights.length <= 1 ? `${day(t0)}, ${hm(t0)}–${hm(t1)}` : `${nights.length} nights, ${day(t0)} – ${day(t1)}`;
-  const rms = rows.map(r => r.rms_total).filter(v => v != null);
   const medOf = (k) => { const v = rows.map(r => r[k]).filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
 
   let h = `<div class="title"><h3>${esc(l.main)}${l.sub ? ` <span style="color:var(--text2);font-weight:500">${esc(l.sub)}</span>` : ""}
@@ -244,7 +243,6 @@ async function show(key) {
       <div class="tile"><div class="k">To check</div><div class="v ${rep.check ? "warn" : ""}">${rep.check ? "⚠ " + rep.check : "✓ 0"}</div></div>
       <div class="tile"><div class="k">Usual stars</div><div class="v">${fmt(medOf("stars"))}</div></div>
       <div class="tile"><div class="k">Usual HFR (px)</div><div class="v">${fmt(medOf("hfr"), 2)}</div></div>
-      ${rms.length ? `<div class="tile"><div class="k">Usual guiding RMS</div><div class="v">${fmt(medOf("rms_total"), 2)}″</div></div>` : ""}
     </div>`;
 
   if (flagged.length) {
@@ -267,15 +265,14 @@ async function show(key) {
       <div class="charts">
         ${chart(gi, "stars", "Stars", 0)}
         ${chart(gi, "hfr", "HFR (px): lower is sharper", 2)}
-        ${g.rows.some(r => r.rms_total != null) ? chart(gi, "rms_total", "Guiding RMS (″)", 2) : ""}
       </div></section>`;
   });
 
   h += `<section><details><summary>All ${rows.length} frames</summary><div class="tablewrap"><table>
-    <tr><th class="l">Time</th><th class="l">Filter</th><th>Stars</th><th>HFR</th><th>Shape</th><th>Sky</th><th>RMS</th><th class="l">Check</th><th class="l">File</th></tr>
+    <tr><th class="l">Time</th><th class="l">Filter</th><th>Stars</th><th>HFR</th><th>Shape</th><th>Sky</th><th class="l">Check</th><th class="l">File</th></tr>
     ${rows.slice().sort((a, b) => (a.date_obs || "").localeCompare(b.date_obs || "")).map(r => `<tr class="${r.flag ? "check" : ""}">
       <td>${esc((nights.length > 1 ? day(when(r.date_obs)) + " " : "") + hm(when(r.date_obs)))}</td><td class="l">${esc(FILTERS[r.filter] || r.filter)}</td><td>${fmt(r.stars)}</td><td>${fmt(r.hfr, 2)}</td>
-      <td>${fmt(r.shape, 2)}</td><td>${fmt(r.background)}</td><td>${r.rms_total == null ? "–" : fmt(r.rms_total, 2)}</td>
+      <td>${fmt(r.shape, 2)}</td><td>${fmt(r.background)}</td>
       <td class="l">${r.flag ? "⚠ " + esc(r.reason) : ""}</td><td class="l">${esc(r.file)}</td></tr>`).join("")}
     </table></div></details>
     <p class="note">Shape is how round the stars are: 1 is round, higher means trailed. Each frame is compared with the others of the same night, filter and exposure.</p></section>`;
@@ -301,7 +298,6 @@ function nums(r) {
   const m = r.g.median, bits = [];
   bits.push(`${fmt(r.stars)} stars <span style="color:var(--muted)">(usual ${fmt(m.stars)})</span>`);
   bits.push(`HFR ${fmt(r.hfr, 2)} <span style="color:var(--muted)">(${fmt(m.hfr, 2)})</span>`);
-  if (r.rms_total != null) bits.push(`RMS ${fmt(r.rms_total, 2)}″`);
   return bits.join(" · ");
 }
 
@@ -317,7 +313,7 @@ function chart(gi, key, label, dp) {
 function bindChart(svg) {
   const g = current.groups[+svg.dataset.g], key = svg.dataset.k, dp = +svg.dataset.dp;
   const pts = g.rows.map((r, i) => ({ r, i, t: when(r.date_obs), v: r[key] })).filter(p => p.v != null);
-  const dpv = key === "stars" ? 0 : dp, unit = key === "rms_total" ? "″" : "";
+  const dpv = key === "stars" ? 0 : dp;
   const med = g.median[key];
   if (!pts.length) { svg.innerHTML = `<text x="${PL}" y="${H / 2}">No figures</text>`; return; }
   // Time across the night; frame order instead when the folder holds several nights.
@@ -370,7 +366,7 @@ function bindChart(svg) {
     if (bd > 24) { tip.classList.add("hidden"); svg._pick = null; return; }
     const p = pts[best];
     tip.innerHTML = `<div class="t">${esc(useTime ? hm(p.t) : day(p.t) + " " + hm(p.t))} · frame ${esc((p.r.file.match(/_(\d+)\.fits?$/i) || [])[1] || "")}</div>
-      <div>${fmt(p.v, dpv)}${unit} <span class="t">(usual ${fmt(med, dpv)}${unit})</span></div>
+      <div>${fmt(p.v, dpv)} <span class="t">(usual ${fmt(med, dpv)})</span></div>
       ${p.r.flag ? `<div class="r">⚠ ${esc(p.r.reason)}</div>` : ""}<div class="t">Click to see it</div>`;
     tip.classList.remove("hidden");
     tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";

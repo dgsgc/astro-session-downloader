@@ -69,8 +69,7 @@ class Measure(unittest.TestCase):
 
 class Flagging(unittest.TestCase):
     def rows(self, n=10):
-        return [grade.Row(f"f{i}", stars=1000 + i, hfr=3.0 + i * 0.01, shape=1.1, background=900.0,
-                          rms_total=0.6) for i in range(n)]
+        return [grade.Row(f"f{i}", stars=1000 + i, hfr=3.0 + i * 0.01, shape=1.1, background=900.0) for i in range(n)]
 
     def test_good_night_flags_nothing(self):
         rows = self.rows()
@@ -82,12 +81,9 @@ class Flagging(unittest.TestCase):
         rows[1].stars, rows[1].background = 300, 1400.0
         rows[2].shape = 1.6
         rows[3].hfr = 4.5
-        rows[4].rms_total = 1.5
-        rows[5].star_lost = 1
         grade.flag_group(rows)
         got = {r.file: r.reason for r in rows if r.flag}
-        self.assertEqual(got, {"f1": "cloud", "f2": "trailed", "f3": "soft stars", "f4": "guiding",
-                               "f5": "star lost"})
+        self.assertEqual(got, {"f1": "cloud", "f2": "trailed", "f3": "soft stars"})
 
     def test_small_groups_are_not_flagged(self):
         rows = self.rows(4)
@@ -104,27 +100,33 @@ class Flagging(unittest.TestCase):
 
 
 class Folder(unittest.TestCase):
-    def test_grades_new_frames_only_and_keeps_guiding(self):
+    def test_grades_new_frames_only(self):
         with tempfile.TemporaryDirectory() as d:
             for i in range(6):
                 write_fits(os.path.join(d, f"Light_M 31_60.0s_{i:04d}.fit"), star_field(seed=i, w=300, h=200, n=60),
                            {"FILTER": "L", "EXPTIME": 60.0, "DATE-OBS": f"2026-12-14T21:0{i}:00"})
             write_fits(os.path.join(d, "Flat_1.0ms_0001.fit"), star_field(n=0, w=100, h=100))
-            asked = []
-
-            def guiding(date_obs, exposure, file=None):
-                asked.append(date_obs)
-                return {"rms_total": 0.5, "rms_ra": 0.3, "rms_dec": 0.4, "star_lost": 0}
-
-            g = grade.grade_folder(d, guiding)
+            g = grade.grade_folder(d)
             self.assertEqual((g.frames, g.measured), (6, 6))
-            self.assertEqual(len(asked), 6)
             rows = grade.load_grades(d)
-            self.assertEqual(rows["Light_M 31_60.0s_0000.fit"].rms_total, 0.5)
+            self.assertGreater(rows["Light_M 31_60.0s_0000.fit"].stars, 0)
             self.assertNotIn("Flat_1.0ms_0001.fit", rows)
-            g = grade.grade_folder(d, guiding)
+            g = grade.grade_folder(d)
             self.assertEqual(g.measured, 0)
-            self.assertEqual(len(asked), 6)          # guiding kept, not asked again
+
+    def test_reads_grades_saved_with_guiding_columns(self):
+        """1.2.1 and earlier saved four guiding columns; those files still load, and are kept."""
+        with tempfile.TemporaryDirectory() as d:
+            head = "file,date_obs,filter,exposure_s,stars,hfr,shape,background,rms_total,rms_ra,rms_dec,star_lost,flag,reason"
+            with open(os.path.join(d, grade.GRADES_FILE), "w") as f:
+                f.write(head + "\nLight_a.fit,2026-12-14T21:00:00,L,60.0,500,3.1,1.1,900.0,1.9,1.2,1.4,2,check,cloud\n")
+            r = grade.load_grades(d)["Light_a.fit"]
+            self.assertEqual((r.stars, r.hfr, r.flag, r.reason), (500, 3.1, "check", "cloud"))
+            self.assertEqual(grade.report(d)["check"], 1)
+            write_fits(os.path.join(d, "Light_a.fit"), star_field(n=5, w=100, h=100))
+            self.assertEqual(grade.grade_folder(d).measured, 0)             # not measured again
+            with open(os.path.join(d, grade.GRADES_FILE)) as f:
+                self.assertNotIn("rms_total", f.readline())
 
     def test_unreadable_frame_is_listed_not_fatal(self):
         with tempfile.TemporaryDirectory() as d:
@@ -133,23 +135,6 @@ class Folder(unittest.TestCase):
             g = grade.grade_folder(d)
             self.assertEqual(g.frames, 1)
             self.assertEqual(g.measured, 0)
-
-
-class Guiding(unittest.TestCase):
-    def test_matches_by_file_then_by_start(self):
-        from asd import guiding
-        g = guiding.matcher([
-            {"start": "2026-12-14T21:00:02Z", "rms_total": 0.5, "rms_ra": 0.3, "rms_dec": 0.4, "star_lost": 0},
-            {"start": "2026-12-14T21:02:03Z", "rms_total": 1.9, "star_lost": 2},
-            {"start": "2026-12-14T21:10:40Z", "rms_total": 0.8, "approx": True},
-            {"start": None, "file": "Light_a.fit", "rms_total": 0.7},
-        ])
-        self.assertEqual(g("2026-12-14T21:10:00", 120)["rms_total"], 0.8)     # approx: a minute either way
-        self.assertEqual(g("2026-12-14T21:00:00.12", 120)["rms_total"], 0.5)
-        self.assertEqual(g("2026-12-14T21:02:00", 120)["star_lost"], 2)
-        self.assertIsNone(g("2026-12-14T21:05:00", 120))
-        self.assertEqual(g("", None, "Light_a.fit")["rms_total"], 0.7)
-        self.assertIsNone(guiding.matcher([])("2026-12-14T21:00:00", 120))
 
 
 class HotPixels(unittest.TestCase):

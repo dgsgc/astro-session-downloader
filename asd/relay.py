@@ -153,9 +153,8 @@ class Relays:
         self._scanned = None
         self._known: List[Tuple[str, int]] = []      # monitors found before (kept between looks)
         self._map: Dict[str, Tuple[str, int]] = {}
-        self._web: Dict[str, Tuple[str, int]] = {}     # asiair -> the monitor's own web address
 
-    def _ask(self, monitors, found, web=None) -> List[Tuple[str, int]]:
+    def _ask(self, monitors, found) -> List[Tuple[str, int]]:
         answered = []
         for addr, port in monitors:
             for d in self.fetch(addr, port):
@@ -166,26 +165,23 @@ class Relays:
                     if (addr, port) not in answered:
                         answered.append((addr, port))
                     found.setdefault(asiair, (addr, guide))
-                    if web is not None:
-                        web.setdefault(asiair, (addr, port, d.get("rig") if isinstance(d.get("rig"), str) else ""))
         return answered
 
     def refresh(self):
         found: Dict[str, Tuple[str, int]] = {}
-        web: Dict[str, Tuple[str, int]] = {}
         monitors = list(self.browse() or [])
         for m in self._known + [LOCAL]:
             if m not in monitors:
                 monitors.append(m)
-        answered = self._ask(monitors, found, web)
+        answered = self._ask(monitors, found)
         if not answered and (self._scanned is None or self.now() - self._scanned >= SCAN_S):
             self._scanned = self.now()
-            answered = self._ask([m for m in self.scan() if m not in monitors], found, web)
+            answered = self._ask([m for m in self.scan() if m not in monitors], found)
             if answered:
                 log.info("found Astro Rig Monitor's relay at %s", ", ".join(f"{a}:{p}" for a, p in answered))
         if answered:
             self._known = [m for m in answered if m != LOCAL]
-        self._map, self._web = found, web
+        self._map = found
 
     def find(self, host: str) -> Optional[Tuple[str, int]]:
         with self._lock:
@@ -193,14 +189,6 @@ class Relays:
                 self.refresh()
                 self._at = self.now()
             return self._map.get(_ipv4(host)) or self._map.get(host)
-
-    def monitor(self, host: str) -> Optional[Tuple[str, int, str]]:
-        """(address, web port, its name for the rig) of the Astro Rig Monitor that relays this
-        ASIAIR, or None."""
-        if self.find(host) is None:
-            return None
-        with self._lock:
-            return self._web.get(_ipv4(host)) or self._web.get(host)
 
     def forget(self):
         """Look again next time (after a relay refused or went away)."""

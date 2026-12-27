@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Set
 
 from . import copier
 from .config import Config, Rig
@@ -376,7 +376,7 @@ class Run:
         # 5. Copy and check
         total = sum(1 for j in jobs if not os.path.lexists(os.path.join(j[4], j[1].rsplit('/', 1)[-1])))
         done = 0
-        new_lights: Dict[str, Rig] = {}                  # session folders that got light frames
+        new_lights: Set[str] = set()                     # session folders that got light frames
         covered: Dict[str, tuple] = {}                    # for atp-coverage.json: path -> (rig, target)
         for rig, rel, size, target, destdir in jobs:
             if self.cancelled:
@@ -402,7 +402,7 @@ class Run:
                 rr.copied += 1
                 rr.targets[target] = rr.targets.get(target, 0) + 1
                 if target != "flats":
-                    new_lights.setdefault(destdir, rig)
+                    new_lights.add(destdir)
                     covered[os.path.join(destdir, rel.rsplit("/", 1)[-1])] = (rig.name, target)
                 done += 1
                 self.info(f"Copied: {rig.name}: {rel} -> {shown}/")
@@ -478,42 +478,21 @@ class Run:
         except Exception as e:
             self.warn(f"Couldn't write the planner's field list: {e}")
 
-    def _grade(self, folders: Dict[str, Rig], root: str):
+    def _grade(self, folders: Set[str], root: str):
         """Measure and flag the new light frames (see grade.py). Never fails the download."""
         try:
-            from . import grade, guiding, relay
+            from . import grade
         except ImportError as e:
             self.warn(f"Grading skipped: {e}")
             return
-        relays, fetched = None, {}
-        since = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-        def guide_for(rig):
-            nonlocal relays
-            if not rig.host or not devices.get(rig.device).plan_signal:
-                return None
-            if rig.name not in fetched:
-                rows = []
-                try:
-                    relays = relays or relay.Relays()
-                    mon = relays.monitor(rig.host)
-                    if mon:
-                        rows = guiding.fetch(mon[0], mon[1], mon[2] or relay._ipv4(rig.host), since)
-                except Exception as e:
-                    self.info(f"{rig.name}: no guiding figures ({e})")
-                fetched[rig.name] = guiding.matcher(rows) if rows else None
-                self.info(f"{rig.name}: guiding figures for {len(rows)} exposures from Astro Rig Monitor"
-                          if rows else f"{rig.name}: grading on stars only (no guiding figures from Astro Rig Monitor)")
-            return fetched[rig.name]
-
         self.progress("Grading the new frames")
         done = []
-        for folder, rig in sorted(folders.items()):
+        for folder in sorted(folders):
             if self.cancelled:
                 break
             shown = os.path.relpath(folder, root).replace(os.sep, "/")
             try:
-                g = grade.grade_folder(folder, guide_for(rig), stop=lambda: self.cancelled)
+                g = grade.grade_folder(folder, stop=lambda: self.cancelled)
             except Exception as e:
                 self.warn(f"Couldn't grade {shown}: {e}")
                 continue

@@ -49,7 +49,7 @@ timeout_minutes = 60      # give up on a rig that's still saving frames after th
 retries = 2               # extra tries for a frame that fails to copy (usually a Wi-Fi drop)
 retry_seconds = 30
 flats = false             # true: also copy flats and dark flats, into a Flats folder in each session
-grade = false             # true: also measure each light frame copied (stars, HFR, guiding) and flag poor
+grade = false             # true: also measure each light frame copied (stars, HFR, shape) and flag poor
                           # ones in grades.csv and the alert; nothing is ever deleted or moved
 
 [notify]
