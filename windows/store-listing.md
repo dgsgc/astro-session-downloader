@@ -41,7 +41,7 @@ ZWO and ASIAIR are trademarks of Suzhou ZWO Co., Ltd. Seestar is a trademark of 
 
 ## What’s new in this version
 
-1.2.1: First-time setup is now three steps: it finds your ASIAIRs, you choose a folder, and it copies last night. New: see how the downloads went on your phone, on a view-only page you can turn on in the Alerts tab (off unless you turn it on). Folder names with accents now come through correctly when you choose a folder.
+1.3.0: Works better alongside Astro Rig Monitor, our free guiding monitor: if it’s running on your home network, setting up offers the ASIAIRs it already knows, with the names you gave them, and the Status tab links to its page. The settings page now only answers to your computer’s own address and home network names.
 
 ## Product features (up to 20, 200 characters each)
 
