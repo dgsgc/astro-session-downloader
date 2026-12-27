@@ -17,7 +17,7 @@ HOME = "192.168.1.9"
 
 class Phone(unittest.TestCase):
     def setUp(self):
-        for k in ("ASD_HOST", "ASD_CHANGES_FROM_LAN", "ASD_CONTAINER"):
+        for k in ("ASD_HOST", "ASD_CHANGES_FROM_LAN", "ASD_CONTAINER", "ASD_ALLOWED_HOSTS"):
             p = mock.patch.dict(os.environ); p.start(); self.addCleanup(p.stop)
             os.environ.pop(k, None)
         self.tmp = tempfile.mkdtemp()
@@ -137,16 +137,77 @@ class Phone(unittest.TestCase):
         self.assertEqual(self.visitor("192.168.1.20", HOME), "full")
         self.assertTrue(json.loads(self.ask("/api/state", HOME)[1])["phone"]["changes"])
 
-    def test_docker_is_as_before(self):
+    def test_docker_gives_the_whole_page_at_home(self):
         with mock.patch.dict(os.environ, {"ASD_HOST": "0.0.0.0", "ASD_CHANGES_FROM_LAN": "1"}):
             page = web.serve(self.svc, "127.0.0.1", 0)
             self.addCleanup(lambda: (page.shutdown(), page.server_close()))
             self.assertIsNone(page.phone())
             self.assertEqual(page.app.access(types.SimpleNamespace(
-                client_address=("172.17.0.1", 1), headers={"Host": "nas.example:8090"})), "full")
+                client_address=("172.17.0.1", 1), headers={"Host": "nas.local:8090"})), "full")
             self.svc.cfg.web.host = "0.0.0.0"
             page.follow()
             self.assertEqual(page.server_address[0], "127.0.0.1")
+
+    def docker(self, changes="1", **env):
+        p = mock.patch.dict(os.environ, {"ASD_HOST": "0.0.0.0", "ASD_CHANGES_FROM_LAN": changes, **env})
+        p.start(); self.addCleanup(p.stop)
+        page = web.serve(self.svc, "0.0.0.0", 0)
+        self.addCleanup(lambda: (page.shutdown(), page.server_close()))
+        return page
+
+    def send(self, page, host, path="/api/state", post=False, origin=None):
+        c = http.client.HTTPConnection("127.0.0.1", page.port, timeout=10)
+        try:
+            h = {"Host": host, **({"Origin": origin} if origin else {})}
+            if post:
+                h["X-ASD-Token"] = page.app.token
+            c.request("POST" if post else "GET", path, "{}" if post else None, h)
+            r = c.getresponse()
+            return r.status, r.read().decode()
+        finally:
+            c.close()
+
+    def test_docker_answers_only_to_its_own_address(self):
+        page = self.docker()
+        for host in ("192.168.1.9:8090", "100.64.0.5:8090", "[fd00::9]:8090", "localhost:8090", "nas:8090", "NAS:8090",
+                     "nas", "nas.local:8090", "nas.local.:8090", "nas.lan", "nas.home.arpa", "nas.fritz.box:8090",
+                     "astro-session-downloader:8090"):
+            self.assertEqual(self.send(page, host)[0], 200, host)
+            self.assertEqual(self.send(page, host, "/api/stop", True, "http://" + host)[0], 200, host)
+        for host in ("evil.example:8090", "evil.example", "192.168.1.9.evil.example:8090", "nas.local.evil.example",
+                     "evillocal.example", "asd.example.com"):
+            for path in ("/", "/view", "/frames", "/api/view", "/api/state", "/api/log", "/api/suite", "/icon.svg"):
+                code, text = self.send(page, host, path)
+                self.assertEqual(code, 403, (host, path))
+                self.assertNotIn(page.app.token, text)
+            code, text = self.send(page, host, "/api/stop", True, "http://" + host)
+            self.assertEqual(code, 403, host)
+            self.assertIn("ASD_ALLOWED_HOSTS", text)
+
+    def test_docker_view_only_works_by_name(self):
+        page = self.docker("0")
+        visit = lambda host: page.app.access(types.SimpleNamespace(client_address=("172.17.0.1", 1), headers={"Host": host}))
+        for host in ("nas:8090", "nas.local:8090", "192.168.1.9:8090"):
+            self.assertEqual(visit(host), "view", host)
+        self.assertEqual(visit("evil.example:8090"), "")
+
+    def test_reverse_proxy(self):
+        page = self.docker(ASD_ALLOWED_HOSTS="asd.example.com, https://Other.example.net:8443/")
+        ok = (("asd.example.com", "https://asd.example.com"), ("asd.example.com", "http://asd.example.com"),
+              ("other.example.net:8443", "https://other.example.net:8443"),
+              ("other.example.net", "https://other.example.net:8443"),       # the proxy drops the port
+              ("192.168.1.9:8090", "https://asd.example.com"),               # or passes on the NAS's address
+              ("nas.lan", "https://nas.lan"))                                # https on a home name needs no list
+        for host, origin in ok:
+            self.assertEqual(self.send(page, host)[0], 200, host)
+            self.assertEqual(self.send(page, host, "/api/stop", True, origin)[0], 200, (host, origin))
+        for host, origin in (("asd.example.com", "https://evil.example"), ("192.168.1.9:8090", "https://evil.example"),
+                             ("192.168.1.9:8090", "null"), ("sub.asd.example.com", "https://sub.asd.example.com")):
+            self.assertEqual(self.send(page, host, "/api/stop", True, origin)[0], 403, (host, origin))
+
+    def test_changes_from_lan_checks_the_name_too(self):
+        self.switch(True, changes_from_lan=True)
+        self.assertEqual(self.visitor("192.168.1.20", "evil.example"), "")
 
     def test_stays_where_it_was_if_it_cannot_open(self):
         conf = json.loads(self.ask("/api/state")[1])["config"]

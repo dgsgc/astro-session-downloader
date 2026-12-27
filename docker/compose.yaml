@@ -8,6 +8,7 @@ services:
     restart: unless-stopped
     environment:
       TZ: Europe/London                       # <- your time zone
+      # ASD_ALLOWED_HOSTS: "asd.example.com"  # only if you open the page under your own domain name
     # Run as the user that owns your share, so the frames are yours (Synology: often 1026:100;
     # find yours with `id` over SSH). Leave out to run as root.
     user: "1000:1000"                         # <- your user and group id

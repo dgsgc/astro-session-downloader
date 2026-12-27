@@ -7,6 +7,9 @@ website can't make your browser change it.
 With [web] host "0.0.0.0" ("Let other devices on this network see the status page"), a phone at
 home gets a different, view-only page: view.html, fed by App.view(), which lists what it may show.
 Everything else (settings, logs, folders, addresses, frames) is refused to it.
+
+Whoever may see what, the page only answers to its own address (own_name): otherwise a website could
+point its name at this computer and use the page through a browser at home.
 """
 
 import dataclasses
@@ -54,10 +57,22 @@ SHARED = "/frames"                  # where the Docker image expects the NAS sha
 VIEW_PATHS = {"/", "/index.html", "/view", "/api/view", "/api/suite", "/icon.svg"}
 
 
+def _bare(host: str) -> str:
+    """host or host:port, without the port."""
+    host = host.strip().lower()
+    return host[1:host.find("]")] if host.startswith("[") else host.rsplit(":", 1)[0].rstrip(".")
+
+
 def _host_name(h) -> str:
     """The name or address the visitor typed, without the port."""
-    host = h.headers.get("Host", "")
-    return (host[1:host.find("]")] if host.startswith("[") else host.rsplit(":", 1)[0]).lower()
+    return _bare(h.headers.get("Host", ""))
+
+
+def allowed_hosts() -> set:
+    """ASD_ALLOWED_HOSTS: other names the page answers to, such as a reverse proxy's, separated by
+    commas. A whole address (https://asd.example.com/) works too."""
+    names = os.environ.get("ASD_ALLOWED_HOSTS", "").replace(",", " ").split()
+    return {_bare(n.split("://", 1)[-1].split("/", 1)[0]) for n in names} - {""}
 
 
 def _at_home(ip) -> bool:
@@ -70,13 +85,22 @@ HOME_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "1
 HOME_NET6 = ipaddress.ip_network("fc00::/7")
 
 
-def _home_name(name: str) -> bool:
-    """A home address, or this computer's own name (studio, studio.local)."""
+# Endings only a home network's own router or devices hand out: nobody can register a website under them.
+HOME_ENDINGS = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".fritz.box")
+
+
+def own_name(name: str) -> bool:
+    """Whether a website couldn't have pointed this name here: an IP address, a plain name (nas), a
+    home network's name (nas.local), this computer's full name, or one in ASD_ALLOWED_HOSTS. A
+    container can't tell what its NAS is called, so any such name will do."""
+    if not name:
+        return False
     try:
-        return _at_home(ipaddress.ip_address(name))
+        ipaddress.ip_address(name)
+        return True
     except ValueError:
-        mine = socket.gethostname().lower().split(".")[0]
-        return name in LOCAL_NAMES or name in (mine, mine + ".local", mine + ".home", mine + ".lan")
+        return ("." not in name or name.endswith(HOME_ENDINGS) or name == socket.gethostname().lower()
+                or name in allowed_hosts())
 
 
 class App:
@@ -96,9 +120,11 @@ class App:
 
     def access(self, h) -> str:
         """What this visitor may see: "full", "view" (the status page only) or "" (nothing)."""
+        name = _host_name(h)
+        if not own_name(name):
+            return ""
         if self.everyone():
             return "full"
-        name = _host_name(h)
         try:
             ip = ipaddress.ip_address(h.client_address[0])
             ip = getattr(ip, "ipv4_mapped", None) or ip
@@ -106,15 +132,15 @@ class App:
             return ""
         if ip.is_loopback and name in LOCAL_NAMES:
             return "full"
-        # The name in the address bar must be this computer's own: otherwise a website could point
-        # its name here and read the page through a browser at home.
-        if self.page and self.page.shared() and _at_home(ip) and _home_name(name):
+        if self.page and self.page.shared() and _at_home(ip):
             return "view"
         return ""
 
     def refuse(self, h, post: bool) -> Optional[str]:
         if not post:
             return None
+        if not own_name(_host_name(h)):
+            return self.wrong_name(h)
         if not self.everyone():
             if h.client_address[0] not in LOOPBACK:
                 return "Changes only work on the computer the downloader runs on."
@@ -123,9 +149,21 @@ class App:
         if not secrets.compare_digest(h.headers.get("X-ASD-Token", ""), self.token):
             return "Reload the page and try again."
         origin = h.headers.get("Origin")
-        if origin and origin != f"http://{h.headers.get('Host', '')}":
-            return "Changes are only accepted from the page itself."
+        if origin and not self._from_page(origin, h.headers.get("Host", "")):
+            return ("Changes are only accepted from the page itself. Behind a reverse proxy, add its name to "
+                    "ASD_ALLOWED_HOSTS.")
         return None
+
+    @staticmethod
+    def _from_page(origin: str, host: str) -> bool:
+        """Sent by the page itself. A reverse proxy may add https and may change the Host it passes on,
+        so a name in ASD_ALLOWED_HOSTS counts too."""
+        scheme, _, site = origin.lower().partition("://")
+        return scheme in ("http", "https") and (site == host.lower() or _bare(site) in allowed_hosts())
+
+    def wrong_name(self, h) -> str:
+        return (f"This page doesn't answer to the name {_host_name(h) or '(none)'}. Open it by its IP address or its "
+                "name on your home network, or add this name to ASD_ALLOWED_HOSTS (see the Docker guide).")
 
     # --- answers ------------------------------------------------------------------------------
 
@@ -535,13 +573,14 @@ def make_handler(app: App):
             may = app.access(self)
             if may != "full" and not (may == "view" and path in VIEW_PATHS):
                 self._json(403, {"error": "Only the status can be seen from here." if may else
+                                 app.wrong_name(self) if app.everyone() else
                                  "Open the page as http://localhost:<port> on the computer the downloader runs on."})
                 return
             try:
                 if path == "/api/view":
                     self._json(200, app.view())
                 elif path == "/api/suite":
-                    self._json(200, suite.about(app.svc.cfg, __version__, may == "full" and _home_name(_host_name(self))))
+                    self._json(200, suite.about(app.svc.cfg, __version__, may == "full"))
                 elif path == "/view" or (may == "view" and path in ("/", "/index.html")):
                     with open(os.path.join(STATIC, "view.html"), "rb") as f:
                         self._send(200, f.read(), "text/html; charset=utf-8")

@@ -142,10 +142,10 @@ class Page(test_phone.Phone):
         self.assertEqual(sorted(d), ["app", "page", "set_up", "version"])
 
     def test_rigs_not_for_another_web_address(self):
-        """Docker answers every visitor; a website whose name was pointed here still gets no rigs."""
+        """Docker answers every visitor; a website whose name was pointed here gets nothing."""
         with mock.patch.dict("os.environ", {"ASD_CHANGES_FROM_LAN": "1"}):
             self.assertIn("rigs", json.loads(self.ask("/api/suite", HOME)[1]))
-            self.assertNotIn("rigs", json.loads(self.ask("/api/suite", "evil.example")[1]))
+            self.assertEqual(self.ask("/api/suite", "evil.example")[0], 403)
 
     def test_monitor_not_set_up(self):
         m = suite.ask("192.168.1.9", 8080, lambda a, p, path: monitor(rigs=(), set_up=False))

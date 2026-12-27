@@ -7,7 +7,8 @@
 
 Options: --config FILE (default: the settings file in your user folder, see config.default_dir),
 --port N, --no-browser. In a container: ASD_HOST (the address to listen on) and
-ASD_CHANGES_FROM_LAN=1 (allow changes from other computers) override [web] in the settings.
+ASD_CHANGES_FROM_LAN=1 (allow changes from other computers) override [web] in the settings;
+ASD_ALLOWED_HOSTS lists other names the page answers to, such as a reverse proxy's.
 """
 
 import argparse

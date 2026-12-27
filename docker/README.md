@@ -73,6 +73,19 @@ docker run -d --name astro-session-downloader --restart unless-stopped \
   start and no morning download until it's back (then it catches up until 18:00).
 - **Anyone on your home network can change its settings,** as with any NAS app. Don't forward port
   8090 through your router.
+- **The page only answers to its own address.** These work as they are: the NAS's IP address, its plain
+  name (`http://nas:8090`), and home names ending in `.local`, `.lan`, `.home`, `.home.arpa`,
+  `.internal`, `.localdomain` or `.fritz.box`. Any other name gets a short message instead of the page,
+  so a website can't reach it through your browser. If you open it under another name, through a
+  reverse proxy, Tailscale or your own domain, add that name under `environment:` in compose.yaml and
+  recreate the container (separate several with commas):
+
+  ```yaml
+  ASD_ALLOWED_HOSTS: "asd.example.com"
+  ```
+
+  With plain Docker, add `-e ASD_ALLOWED_HOSTS=asd.example.com`. The page has no password of its own,
+  so keep a reverse proxy to your home network, or have it ask for one.
 - **Starting early:** set your location under **When**, and it starts at dawn once the frames have
   gone quiet. If you also run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) with
   its relay on, it can start as soon as each plan ends, but it only finds the monitor when the

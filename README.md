@@ -134,7 +134,7 @@ If you run [Astro Rig Monitor](https://github.com/dgsgc/astro-rig-monitor) 0.3.2
 
 Anyone on that Wi-Fi can open the page, and it has no password. It shows your devices' names, the targets, how many frames were copied, and the space left. It can't start or stop a download or change a setting, and it never shows your frames, folders, passwords, alert links, location or your devices' addresses. Turn it off on a laptop you take to other networks.
 
-To let other computers use the whole page, settings included, also set `changes_from_lan = true` under `[web]` in the settings file. Only do that on a network you trust. (Docker works this way already, because a NAS has no screen of its own; so does the Linux installer if you say yes to its question.)
+To let other computers use the whole page, settings included, also set `changes_from_lan = true` under `[web]` in the settings file. Only do that on a network you trust. (Docker works this way already, because a NAS has no screen of its own; so does the Linux installer if you say yes to its question.) The page then answers to this computer's IP address and home network names only; for another name, such as a reverse proxy's, set `ASD_ALLOWED_HOSTS` as in the [Docker guide](docker/README.md#good-to-know).
 
 **Mac: “macOS blocked access” with an external drive.** When run from source in the background, macOS can silently refuse Python access to external drives. Add your Python to System Settings → Privacy & Security → Full Disk Access. The Mac app asks for access properly instead.
 
