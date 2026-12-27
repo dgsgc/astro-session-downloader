@@ -41,7 +41,7 @@ ZWO and ASIAIR are trademarks of Suzhou ZWO Co., Ltd. Seestar is a trademark of 
 
 ## What’s new in this version
 
-1.3.0: Works better alongside Astro Rig Monitor, our free guiding monitor: if it’s running on your home network, setting up offers the ASIAIRs it already knows, with the names you gave them, and the Status tab links to its page. The settings page now only answers to your computer’s own address and home network names.
+1.3.0: Works better alongside Astro Rig Monitor, our free guiding monitor: if it’s running on your home network with its relay on, setting up offers the ASIAIRs it already knows, with the names you gave them, and the Status tab links to its page. The settings page now only answers to your computer’s own address and home network names.
 
 ## Product features (up to 20, 200 characters each)
 
