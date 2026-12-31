@@ -195,7 +195,30 @@ class App:
             "update": svc.updates.available if cfg.notify.check_updates else None,
             "devices": [d.info() for d in devices.DEVICES.values()],
             "phone": self.page.phone() if self.page else None,
+            "alert": svc.alerts.waiting,            # for the Mac app to show (alerts.py)
         }
+
+    def results(self, query: str) -> dict:
+        """One download for the results page: how it went, and which graded folders it brought."""
+        run = self.svc.find_run((urllib.parse.parse_qs(query).get("run") or [""])[0])
+        if not run:
+            return {"run": None}
+        folders = run.get("graded_folders")
+        if folders is None:                 # saved by a version before this page: the folders with new frames
+            folders = [p["folder"] for p in run.get("plan") or [] if p.get("new")] if run.get("graded") else []
+        return {"run": {
+            "result": run.get("result", ""), "lines": run.get("lines") or [], "stopped": bool(run.get("stopped")),
+            "finished_epoch": run.get("finished_epoch", 0), "copied": run.get("copied", 0),
+            "already": run.get("already", 0), "size": engine.human(run.get("bytes_copied") or 0),
+            "failed": run.get("failed", 0), "conflicts": run.get("conflicts", 0),
+            "drive_free": engine.human(run["free_bytes"]) if run.get("free_bytes") is not None else "",
+            "low_space": run.get("low_space") or [], "graded": run.get("graded", 0),
+            "keys": ["d:" + f for f in folders],
+            "rigs": [{"name": r.get("name", ""), "state": r.get("state", ""), "note": r.get("note", ""),
+                      "copied": r.get("copied", 0), "targets": r.get("targets") or {},
+                      "free": engine.human(r["free_bytes"]) if r.get("free_bytes") is not None else ""}
+                     for r in run.get("rigs") or []]},
+            "grading_on": bool(self.svc.cfg and self.svc.cfg.copy.grade)}
 
     def view(self) -> dict:
         """What a phone may see. Built up from nothing, so a new setting or message can't slip in:
@@ -387,7 +410,7 @@ class App:
         n = config_mod.from_dict({"notify": body.get("notify") or {}}).notify
         res = engine.Result(result="ok", title="Astro Session Downloader: test alert",
                             lines=["This is how the morning summary will arrive."])
-        notify.send(n, res)
+        notify.send(n, res, self.svc.alerts)
         return {"ok": True}
 
     # --- the Frames page ------------------------------------------------------------------------
@@ -472,8 +495,9 @@ class App:
         return {"ok": True}
 
     def log_tail(self, query: str) -> dict:
-        last = self.svc.last() or {}
-        path = last.get("log") or ""
+        which = (urllib.parse.parse_qs(query).get("run") or [""])[0]
+        run = (self.svc.find_run(which) if which else self.svc.last()) or {}
+        path = run.get("log") or ""
         logs = os.path.realpath(os.path.join(self.svc.state_dir, "logs"))
         if not path or not os.path.realpath(path).startswith(logs + os.sep):
             return {"text": ""}
@@ -592,6 +616,8 @@ def make_handler(app: App):
                     with open(os.path.join(STATIC, "frames.html"), "rb") as f:
                         page = f.read().replace(b"{{TOKEN}}", app.token.encode())
                     self._send(200, page, "text/html; charset=utf-8")
+                elif path == "/api/results":
+                    self._json(200, app.results(query))
                 elif path == "/api/grades":
                     try:
                         self._json(200, app.grades(query))
@@ -667,6 +693,8 @@ def make_handler(app: App):
                     self._json(200, {"ok": True})
                 elif path == "/api/forget":
                     self._json(200, app.forget(body))
+                elif path == "/api/take-alert":
+                    self._json(200, {"ok": app.svc.alerts.take(body.get("id"))})
                 elif path == "/api/test-notify":
                     self._json(200, app.test_notify(body))
                 else:

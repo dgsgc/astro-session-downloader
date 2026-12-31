@@ -15,7 +15,8 @@ log = logging.getLogger(__name__)
 USER_AGENT = f"astro-session-downloader/{__version__}"    # Discord refuses Python's default user agent
 
 
-def send(cfg_notify, res):
+def send(cfg_notify, res, desk=None):
+    """desk: where the Mac app picks up the alert on this computer (alerts.py)."""
     title = res.title
     body = " · ".join(res.lines)
     problem = res.result in ("partial", "failed")
@@ -23,7 +24,10 @@ def send(cfg_notify, res):
     if report and not os.path.isfile(report):
         report = ""
     if cfg_notify.desktop:
-        desktop(title, body, report)
+        if desk:
+            desk.offer(res, lambda: desktop(title, body, report))
+        else:
+            desktop(title, body, report)
     if cfg_notify.only_problems and not (problem or getattr(res, "low_space", None)):
         return
     attach = report if getattr(cfg_notify, "attach_report", False) else ""

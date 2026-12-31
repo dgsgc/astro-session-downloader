@@ -24,6 +24,11 @@ struct DownloaderApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ note: Notification) {
+        // Before launching ends, or a click on an alert that opened the app would be missed.
+        if !CommandLine.arguments.contains("--uninstall") { Alerts.shared.start() }
+    }
+
     func applicationDidFinishLaunching(_ note: Notification) {
         // "Astro Session Downloader.app/Contents/MacOS/Astro Session Downloader" --uninstall: stop the
         // downloader and remove its background item (and the menu's login item). Settings stay.
@@ -64,6 +69,7 @@ struct MenuContent: View {
             .disabled(model.downloadRoot == nil)
         Divider()
         Menu("More") {
+            Button("Latest Results…") { model.openPage("/frames?run=") }.disabled(!model.running || !model.setUp)
             Button("Frame Quality…") { model.openPage("/frames") }.disabled(!model.running || !model.setUp)
             Button("Show Log") { model.showLog() }
             Button("Open Settings Folder") { NSWorkspace.shared.open(Paths.data) }
@@ -208,6 +214,9 @@ final class Model: ObservableObject {
             } else {
                 update = nil
             }
+            let wanted = (cfg["notify"] as? [String: Any])?["desktop"] as? Bool ?? true
+            if setUp && wanted { Alerts.shared.askOnce() }
+            if let a = j["alert"] as? [String: Any] { await Alerts.shared.show(a) }
             // The newest real download (a "Check" run copies nothing, so it isn't news here).
             let history = j["history"] as? [[String: Any]] ?? []
             if let last = history.first(where: { !($0["check"] as? Bool ?? false) }) ?? (j["last"] as? [String: Any]) {
@@ -258,19 +267,24 @@ final class Model: ObservableObject {
         }
     }
 
-    /// Start a download through the page's own API, with the token the service leaves for this user.
-    func downloadNow() {
-        guard let text = try? String(contentsOf: Paths.token, encoding: .utf8) else {
-            alert("Couldn't start a download", "Choose More → Restart Downloader and try again.")
-            return
-        }
+    /// A request to the page's own API, with the token the service leaves for this user.
+    func request(_ path: String, _ body: [String: Any] = [:]) -> URLRequest? {
+        guard let text = try? String(contentsOf: Paths.token, encoding: .utf8) else { return nil }
         let parts = text.split(separator: " ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard parts.count == 2 else { return }
-        var req = URLRequest(url: URL(string: "http://localhost:\(parts[0])/api/run")!)
+        guard parts.count == 2, let url = URL(string: "http://localhost:\(parts[0])\(path)") else { return nil }
+        var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(parts[1], forHTTPHeaderField: "X-ASD-Token")
-        req.httpBody = Data("{}".utf8)
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return req
+    }
+
+    func downloadNow() {
+        guard let req = request("/api/run") else {
+            alert("Couldn't start a download", "Choose More → Restart Downloader and try again.")
+            return
+        }
         Task {
             do {
                 let (data, resp) = try await URLSession.shared.data(for: req)

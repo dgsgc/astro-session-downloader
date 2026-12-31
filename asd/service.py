@@ -15,7 +15,7 @@ import time
 from typing import Callable, Optional
 
 from . import config as config_mod
-from . import devices, early, engine, notify, updates
+from . import alerts, devices, early, engine, notify, updates
 from .planwatch import PlanWatch
 
 log = logging.getLogger(__name__)
@@ -101,6 +101,7 @@ class Service:
         # The Microsoft Store app is updated by the Store, so it doesn't look on GitHub.
         store = bool(config_mod.windows_package())
         self.updates = updates.Checker(lambda: bool(self.cfg and self.cfg.notify.check_updates and not store))
+        self.alerts = alerts.Desk()
         self.early_reason = ""
         self.paused = False                 # while the first setup saves and starts its own copy
         self.clock = _dt.datetime.now       # injectable for the tests, with run_opts (the engine's sleep and now)
@@ -123,6 +124,19 @@ class Service:
 
     def history(self) -> list:
         return engine.load_json(f"{self.state_dir}/history.json", [])
+
+    def find_run(self, which: str = "") -> Optional[dict]:
+        """A past download by when it finished; without that, the newest with something to show: not a
+        later look that found nothing new."""
+        runs = [r for r in [self.last()] + self.history() if r and not r.get("check")]
+        if which:
+            try:
+                at = float(which)
+            except ValueError:
+                return None
+            return next((r for r in runs if abs((r.get("finished_epoch") or 0) - at) < 0.01), None)
+        return next((r for r in runs if r.get("copied") or r.get("result") in ("partial", "failed")),
+                    runs[0] if runs else None)
 
     def early_state(self) -> dict:
         return engine.load_json(f"{self.state_dir}/early.json", {})
@@ -148,7 +162,7 @@ class Service:
             if e.get("result") in ("ok", "partial") and e.get("night") == early.night_of(self.clock()):
                 log.info("nothing new since this morning's early download: no alert")
                 return
-        notify.send(cfg.notify, res)
+        notify.send(cfg.notify, res, self.alerts)
 
     def running(self) -> bool:
         return self.current is not None

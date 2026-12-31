@@ -22,12 +22,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
 
     func show(port: Int, path: String = "/") {
         if let window, let web {
-            if port != self.port || path != "/" {
+            bringForward(window)
+            guard port != self.port || path != "/" else { return }
+            // Don't lose settings that were changed but not saved.
+            web.evaluateJavaScript("typeof dirty !== 'undefined' && dirty") { result, _ in
+                if (result as? Bool) == true {
+                    let a = NSAlert()
+                    a.messageText = "Leave the settings without saving?"
+                    a.informativeText = "You've changed some settings without saving them."
+                    a.addButton(withTitle: "Stay Here")
+                    a.addButton(withTitle: "Leave Without Saving")
+                    guard a.runModal() == .alertSecondButtonReturn else { return }
+                }
                 self.port = port
                 self.path = path
-                web.load(URLRequest(url: pageURL))
+                web.load(URLRequest(url: self.pageURL))
             }
-            bringForward(window)
             return
         }
         self.port = port

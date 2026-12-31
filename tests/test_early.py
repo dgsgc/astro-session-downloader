@@ -442,7 +442,7 @@ class EarlyRun(Base):
         def tick(when):
             self.svc.clock = lambda: when
             self.svc.tick(when)
-        with mock.patch.object(service.notify, "send", lambda n, r: self.sent.append(r)):
+        with mock.patch.object(service.notify, "send", lambda n, r, desk=None: self.sent.append(r)):
             tick(at(21))                                   # first look
             self.assertIn("no rig has saved frames tonight", self.svc.early_reason)
             new(1)

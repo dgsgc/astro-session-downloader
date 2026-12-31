@@ -79,6 +79,8 @@ class Result:
     graded: int = 0                                      # light frames measured this run
     flagged: List[dict] = field(default_factory=list)    # {"folder", "file", "reason"} to look at
     slight: List[str] = field(default_factory=list)      # folders whose stars are all slightly trailed
+    graded_folders: List[str] = field(default_factory=list)     # what this run graded, for the results page
+    stopped: bool = False                                # Stop was pressed
     report: str = ""                                     # the stand-alone Frame quality page saved
 
     def to_dict(self) -> dict:
@@ -428,6 +430,7 @@ class Run:
 
         # 6. Summary
         lines, free_parts, problem = [], [], self.cancelled
+        res.stopped = self.cancelled
         for rig in rigs:
             rr = by_name[rig.name]
             if rr.state == "off":
@@ -500,6 +503,7 @@ class Run:
             self.res.graded += g.measured
             if g.frames:
                 done.append(shown)
+                self.res.graded_folders.append(shown)
             for r in g.flagged:
                 self.res.flagged.append({"folder": shown, "file": r.file, "reason": r.reason})
                 self.info(f"Check: {shown}/{r.file} ({r.reason})")
@@ -551,7 +555,9 @@ def save_status(state_dir: str, res: Result):
     hist_path = os.path.join(state_dir, "history.json")
     hist = load_json(hist_path, [])
     brief = {k: d[k] for k in ("result", "title", "lines", "finished", "finished_epoch", "copied",
-                               "already", "conflicts", "failed", "bytes_copied", "log")}
+                               "already", "conflicts", "failed", "bytes_copied", "log",
+                               # for the results page, when a later look has taken last-run.json's place
+                               "rigs", "low_space", "free_bytes", "graded", "graded_folders", "stopped")}
     hist = ([brief] + hist)[:60]
     _write_json(hist_path, hist)
 
