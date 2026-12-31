@@ -24,7 +24,7 @@ Project page: https://astroimagingtools.com/astro-session-downloader/
 
 | | Proven | Testing |
 |---|---|---|
-| **Devices** | ASIAIR mini, ZWO ASI2600MC Air | Other ASIAIR models (they should be the same), Seestar S50 and S30, StellarMate, Astroberry, other shared folders |
+| **Devices** | Any ASIAIR | Seestar S50 and S30, StellarMate, Astroberry, other shared folders |
 | **Runs on** | Mac with Apple Silicon, Windows 10, Docker on Linux, Raspberry Pi (installing and running) | Intel Mac, Windows 11, Docker on a NAS (Synology, QNAP, Unraid, TrueNAS and others) |
 | **Copying** | Light frames, checked copies, starting when plans end | Flats and dark flats, starting at dawn |
 | **Alerts** | On the computer | Phone (ntfy) and Discord |
