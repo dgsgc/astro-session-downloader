@@ -52,13 +52,14 @@ def _sha256_file(path: str) -> str:
 
 
 def copy_verify(source, rel: str, size: int, destdir: str) -> int:
+    """size -1: the device couldn't say. Then the copy must match the length it gives when sending."""
     name = rel.rsplit("/", 1)[-1]
     dest = os.path.join(destdir, name)
     tmp = os.path.join(destdir, f".{name}.partial")
 
     if os.path.lexists(dest):
         try:
-            return ALREADY if os.path.getsize(dest) == size else CONFLICT
+            return ALREADY if size < 0 or os.path.getsize(dest) == size else CONFLICT
         except OSError:
             return CONFLICT
 
@@ -74,6 +75,8 @@ def copy_verify(source, rel: str, size: int, destdir: str) -> int:
     h = hashlib.sha256()
     try:
         with source.open(rel) as src, open(tmp, "wb") as out:
+            if size < 0:
+                size = getattr(src, "length", None) or -1
             while True:
                 b = src.read(CHUNK)
                 if not b:

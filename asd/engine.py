@@ -87,6 +87,9 @@ class Result:
         return dataclasses.asdict(self)
 
 
+UNKNOWN_SIZE = 40_000_000       # room to allow for a photo whose size the device can't say
+
+
 class Busy(Exception):
     pass
 
@@ -309,7 +312,7 @@ class Run:
                 if dev.kind(rel) == "light":
                     if night < rr.since:
                         rr.older += 1
-                        rr.older_bytes += size
+                        rr.older_bytes += max(size, 0)
                         continue
                     target = dev.target(rel)
                     nights.setdefault(night, set()).add(target)
@@ -335,11 +338,21 @@ class Run:
                     pf.already += 1
                 else:
                     pf.new += 1
-                    res.need_bytes += size
-                    rr.new_bytes += size
+                    room = size if size >= 0 else UNKNOWN_SIZE
+                    res.need_bytes += room
+                    rr.new_bytes += room
                     if self.check:
                         rr.targets[target] = rr.targets.get(target, 0) + 1
                 jobs.append((rig, rel, size, target, destdir))
+            away = getattr(src[rig.name], "away", "")
+            waiting_there = sum(p.new for p in plan.values() if p.rig == rig.name)
+            if away and waiting_there:
+                rr.state, rr.note = "skipped", f"{waiting_there} new photos, but {away}"
+                self.warn(f"{rig.name}: skipped ({rr.note})")
+                res.need_bytes -= rr.new_bytes
+                rr.new_bytes, rr.targets = 0, {}
+                jobs = [j for j in jobs if j[0] is not rig]
+                plan = {k: p for k, p in plan.items() if p.rig != rig.name}
         res.plan = sorted(plan.values(), key=lambda p: (p.rig, p.folder))
         try:
             res.free_bytes = shutil.disk_usage(root).free
@@ -401,7 +414,8 @@ class Run:
             shown = os.path.relpath(destdir, root).replace(os.sep, "/")
             if rc == copier.COPIED:
                 res.copied += 1
-                res.bytes_copied += size
+                res.bytes_copied += size if size >= 0 else os.path.getsize(
+                    os.path.join(destdir, rel.rsplit("/", 1)[-1]))
                 rr.copied += 1
                 rr.targets[target] = rr.targets.get(target, 0) + 1
                 if target != "flats":

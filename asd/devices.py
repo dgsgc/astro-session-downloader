@@ -203,7 +203,7 @@ class StarTracker(Device):
     key, label, share = "stc", "Star Tracker Controller (DSLR)", ""
     http = True
     hint = ("Copies the photos from its imaging runs off the camera's card, and leaves them on the card. Leave the "
-            "controller and the camera switched on, on your home Wi-Fi, until the copy is done: about 15 to 20 "
+            "controller and the camera switched on, on your home Wi-Fi, until the copy is done: about 7 to 15 "
             "seconds a photo.")
 
     def kind(self, rel):

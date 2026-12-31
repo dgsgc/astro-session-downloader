@@ -50,6 +50,7 @@ def photo(seed=0, jumped=False):
 class FakeStc:
     def __init__(self):
         self.frames, self.data, self.asked = [], {}, []
+        self.listed = 0
         self.camera, self.busy, self.old, self.cut = True, False, False, 0
         rig = self
 
@@ -62,6 +63,9 @@ class FakeStc:
                 q = urllib.parse.parse_qs(query)
                 if path == "/frames" and not rig.old:
                     body = json.dumps({"v": 1, "camera": rig.camera, "busy": rig.busy, "frames": rig.frames}).encode()
+                elif path == "/files" and rig.camera and not rig.busy:
+                    rig.listed += 1
+                    body = json.dumps({"files": [{"folder": f, "name": n} for f, n in rig.data]}).encode()
                 elif path == "/file" and (q["folder"][0], q["name"][0]) in rig.data:
                     body = rig.data[q["folder"][0], q["name"][0]]
                     rig.asked.append(q["name"][0])
@@ -177,12 +181,39 @@ class Stc(unittest.TestCase):
     def test_what_can_be_wrong(self):
         self.stc.add("IMG_1967.CR2", b"a" * 5000)
         self.stc.camera = False
-        self.assertIn("camera isn't connected", self.run_it().rigs[0].note)
+        r = self.run_it()
+        self.assertEqual((r.result, r.need_bytes, self.stc.asked), ("partial", 0, []))
+        self.assertIn("1 new photos, but its camera isn't connected", r.rigs[0].note)
+        self.stc.camera = True
+        self.run_it()
+        self.stc.camera = False                           # nothing waiting on it: no need for the camera
+        self.assertEqual(self.run_it().result, "ok")
         self.stc.camera, self.stc.old = True, True
         self.assertIn("update the Star Tracker Controller", self.run_it().rigs[0].note)
         self.stc.stop()
         self.assertEqual(self.run_it().rigs[0].state, "off")
         self.stc = FakeStc()
+
+    def test_a_photo_without_a_size(self):
+        self.stc.add("IMG_1.CR2", b"a" * 50000)
+        self.stc.frames[0]["size"] = None
+        self.stc.cut = 1                                  # still notices half a photo
+        r = self.run_it()
+        self.assertEqual((r.result, r.copied, r.bytes_copied, len(self.stc.asked)), ("ok", 1, 50000, 2))
+        self.assertEqual((self.run_it().already, len(self.stc.asked)), (1, 2))
+
+    def test_photos_no_longer_on_the_card(self):
+        self.stc.add("IMG_1.CR2", b"a" * 5000)
+        self.stc.add("IMG_2.CR2", b"b" * 5000)
+        del self.stc.data[CARD, "IMG_1.CR2"]              # the list remembers it, the card doesn't
+        r = self.run_it()
+        self.assertEqual((r.result, r.copied, r.failed), ("ok", 1, 0))
+
+    def test_card_is_not_listed_during_a_run(self):
+        self.stc.add("IMG_1.CR2", b"a" * 5000)
+        self.stc.busy = True
+        s = sources.open_source(self.cfg.rigs[0])
+        self.assertEqual((len(list(s.walk())), self.stc.listed), (1, 0))
 
     def test_no_target(self):
         d = devices.get("stc")

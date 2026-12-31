@@ -69,7 +69,7 @@ class OpenFailed(Exception):
     """The rig answers but its share couldn't be read."""
 
 
-Entry = Tuple[str, int, float]     # relative path with / separators, size in bytes, modification time
+Entry = Tuple[str, int, float]     # relative path with / separators, size in bytes (-1: not known), modification time
 
 
 def host_online(host: str, timeout: float = 3.0, port: int = SMB_PORT) -> bool:
@@ -201,13 +201,14 @@ class StcSource:
     GET /file?folder=&name= fetches one. Paths here are made up as kind/target/folder/name, so
     that devices.StarTracker can answer from the path alone, like every other device."""
 
-    LIST_S, FILE_S = 20, 300         # a RAW takes 15 to 20 s off a camera before the first byte arrives
+    LIST_S, FILE_S = 20, 300         # a RAW takes several seconds off a camera before the first byte arrives
 
     def __init__(self, rig: Rig, address: str, port: int = 80):
         self.base = f"http://{address}" + (f":{port}" if port != 80 else "")
         self.label = f"{rig.host} (the camera's card)"
         self.kind = devices.get(rig.device).kind
         self.busy = False            # a run is going: its next photos are still to come
+        self.away = ""               # why its photos can't be fetched just now, though they can be listed
         self._files: Dict[str, Tuple[str, str, float]] = {}
         self._list()
 
@@ -221,17 +222,18 @@ class StcSource:
                 got = json.load(r)
             frames, camera = got["frames"], got.get("camera", True)
             self.busy = bool(got.get("busy"))
+            self.away = "" if camera else "its camera isn't connected: switch the camera on and check its USB cable"
             out, files = [], {}
             for f in frames:
                 folder, name = str(f["folder"]), str(f["name"])
                 size, when = int(f.get("size") or 0), float(f.get("time") or 0)
-                if size <= 0 or when <= 0 or name.startswith(".") or "/" in name or "\\" in name:
-                    log.warning("%s: left out %s (no size or time)", self.label, name)
+                if when <= 0 or name.startswith(".") or "/" in name or "\\" in name:
+                    log.warning("%s: left out %s (no time)", self.label, name)
                     continue
                 rel = "/".join([str(f.get("kind") or "light").lower(), safe_name(str(f.get("target") or "")),
                                 *[p for p in folder.split("/") if p], name])
                 files[rel] = (folder, name, when)
-                out.append((rel, size, when))
+                out.append((rel, size if size > 0 else -1, when))
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise OpenFailed("its software is too old to share its photos: update the Star Tracker Controller")
@@ -240,10 +242,21 @@ class StcSource:
             raise OpenFailed(f"it stopped answering ({e})")
         except (ValueError, KeyError, TypeError, AttributeError):
             raise OpenFailed("it doesn't answer like a Star Tracker Controller (check the address)")
-        if files and not camera:
-            raise OpenFailed("its camera isn't connected: switch the camera on and check its USB cable")
+        if files and camera and not self.busy:           # asking the camera would hold up a run
+            there = self._on_card()
+            if there is not None:
+                out = [e for e in out if files[e[0]][:2] in there]
         self._files = files
         return out
+
+    def _on_card(self) -> Optional[set]:
+        """What the card holds now: the list of photos remembers ones deleted since. None if it can't say."""
+        try:
+            with self._get("/files", 60) as r:
+                return {(str(f["folder"]), str(f["name"])) for f in json.load(r)["files"]}
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
+            log.info("%s: couldn't list the card: %s", self.label, e)
+            return None
 
     def walk(self, keep=None) -> Iterator[Entry]:
         keep = keep or self.kind
