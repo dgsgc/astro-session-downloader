@@ -197,6 +197,49 @@ class Folder(unittest.TestCase):
             self.assertEqual(g.measured, 0)
 
 
+class Jump(unittest.TestCase):
+    """The stars printed twice, by a knock part way through the frame."""
+
+    def jumped(self, px, part, seed=1, **k):
+        img = star_field(n=150, sigma=1.8, w=900, h=700, seed=seed, **k)
+        dy, dx = px
+        return (1 - part) * img + part * np.roll(img, (dy, dx), (0, 1))
+
+    def test_round_twice_is_still_caught(self):
+        for px, part in (((18, 24), 0.3), ((0, -30), 0.5), ((-40, 45), 0.15)):
+            img = self.jumped(px, part)
+            m = grade.measure(img)
+            self.assertAlmostEqual(grade.jump(img, m.hfr), np.hypot(*px), delta=3)
+
+    def test_steady_frames_are_left_alone(self):
+        for sigma in (1.2, 1.8, 4.0):
+            for seed in range(4):
+                img = star_field(n=150, sigma=sigma, w=900, h=700, seed=seed)
+                self.assertEqual(grade.jump(img, grade.measure(img).hfr), 0, (sigma, seed))
+
+    def test_a_few_stars_with_a_neighbour_dont_count(self):
+        img = star_field(n=150, sigma=1.8, w=900, h=700)
+        extra = np.roll(img, (15, 20), (0, 1)) - 1000
+        extra[:, 180:] = 0                                # a fifth of the frame
+        self.assertEqual(grade.jump(img + 0.5 * extra, 2.0), 0)
+
+    def test_too_few_stars_or_too_small(self):
+        self.assertEqual(grade.jump(star_field(n=20, w=900, h=700), 2.0), 0)
+        self.assertEqual(grade.jump(star_field(w=200, h=200), 2.0), 0)
+
+    def test_flagged_and_saved(self):
+        with tempfile.TemporaryDirectory() as d:
+            for i in range(6):
+                write_fits(os.path.join(d, f"Light_{i}.fit"), self.jumped((18, 24), 0.3 if i == 3 else 0, seed=i))
+            g = grade.grade_folder(d)
+            self.assertEqual([(r.file, r.reason) for r in g.flagged], [("Light_3.fit", "trailed (jump)")])
+            self.assertAlmostEqual(grade.load_grades(d)["Light_3.fit"].jump, 30, delta=3)
+            self.assertEqual(grade.grade_folder(d).measured, 0)
+        rows = [grade.Row("a", jump=30.0, trail=1.0), grade.Row("b", jump=0.0, trail=1.0)]
+        grade.flag_group(rows)                            # too few to compare: a jump still shows
+        self.assertEqual([r.reason for r in rows], ["trailed (jump)", ""])
+
+
 class HotPixels(unittest.TestCase):
     def spoil(self, img, n=400):
         rng = np.random.default_rng(5)

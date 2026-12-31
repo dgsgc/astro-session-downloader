@@ -381,7 +381,7 @@ function draw(rep, sess, top) {
       <td>${fmt(r.shape, 2)}</td><td>${r.trail ? fmt(r.trail, 2) : "–"}</td><td>${fmt(r.background)}</td>
       <td class="l">${r.flag ? "⚠ " + esc(r.reason) : ""}</td><td class="l">${esc(r.file)}</td></tr>`).join("")}
     </table></div></details>
-    <p class="note">Shape is how round each star is by itself: 1 is round. Trailing is how far the stars are all stretched the same way: 1 is none, and 1.15 or more is flagged. The other figures are compared with the same night, filter and exposure.</p></section>`;
+    <p class="note">Shape is how round each star is by itself: 1 is round. Trailing is how far the stars are all stretched the same way: 1 is none, and 1.15 or more is flagged. A frame where the stars jumped part way through, so each is printed twice, is flagged as a jump. The other figures are compared with the same night, filter and exposure.</p></section>`;
   main.innerHTML = h;
 
   viewList = flagged;
@@ -404,7 +404,8 @@ function nums(r) {
   const m = r.g.median, bits = [];
   bits.push(`${fmt(r.stars)} stars <span style="color:var(--muted)">(usual ${fmt(m.stars)})</span>`);
   bits.push(`HFR ${fmt(r.hfr, 2)} <span style="color:var(--muted)">(${fmt(m.hfr, 2)})</span>`);
-  if (r.trail && /trailed/.test(r.reason)) bits.push(`trailing ${fmt(r.trail, 2)} <span style="color:var(--muted)">(1 is none)</span>`);
+  if (r.jump) bits.push(`stars jumped ${fmt(r.jump)} px`);
+  else if (r.trail && /trailed/.test(r.reason)) bits.push(`trailing ${fmt(r.trail, 2)} <span style="color:var(--muted)">(1 is none)</span>`);
   return bits.join(" · ");
 }
 

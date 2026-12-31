@@ -24,8 +24,16 @@ log = logging.getLogger(__name__)
 
 GRADES_FILE = "grades.csv"
 MIN_GROUP = 5                 # fewer frames than this of one target/filter/exposure: measure, don't flag
+JUMPED = "trailed (jump)"
 SNR = 5.0                     # a star peaks this many noise levels above the sky
 BOX = 7                       # half-size of the box round each star, in binned pixels
+# A jump: the mount or a cable knocked part way through a frame prints every star twice, and each copy can
+# still be round. Too faint to see beside one star, the copy shows when many stars are laid on top of each
+# other. Tried on 794 real frames: 0.026 of a star's light at most, and no false alarms.
+JUMP_REACH = 40               # looks this far round each star, in binned pixels (80 of the frame's own)
+JUMP_LIGHT = 0.035            # the copy's light, as a part of the star's
+JUMP_SNR = 9.0
+JUMP_STARS = 300
 MAX_STARS = 400               # HFR and shape from the brightest unsaturated stars, at most this many
 # Trailing: how far the stars are stretched the same way across the whole frame (1 = not at all). Tilt,
 # coma and noise stretch stars too, but not all in one direction, so good frames stay under about 1.08.
@@ -129,6 +137,7 @@ class Measure:
     stars: int = 0
     hfr: Optional[float] = None          # median, in the frame's own pixels
     shape: Optional[float] = None        # median elongation: 1 round, higher is longer
+    jump: float = 0.0                    # the stars are printed twice, this many of the frame's pixels apart; 0 no
     trail: float = 0.0                   # stretch the stars share in one direction: 1 none; 0 can't tell
     background: float = 0.0              # median sky, ADU
     noise: float = 0.0
@@ -200,18 +209,70 @@ def measure(img, bayer: bool = False, saturation: float = 65535.0) -> Measure:
     return m
 
 
+def _box_mean(a, n):
+    p = n // 2
+    c = np.pad(a.astype(np.float64), ((p + 1, p), (p + 1, p)), mode="symmetric")
+    c[0], c[:, 0] = 0, 0
+    c = c.cumsum(0).cumsum(1)
+    return ((c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n]) / (n * n)).astype(np.float32)
+
+
+def _highest(a, n):
+    """The highest value within n // 2 pixels of each pixel, each way."""
+    p = n // 2
+    for ax in (0, 1):
+        b = np.pad(a, [(p, p) if i == ax else (0, 0) for i in (0, 1)], mode="edge")
+        a = np.maximum.reduce([b[k:k + a.shape[0]] if ax == 0 else b[:, k:k + a.shape[1]] for k in range(n)])
+    return a
+
+
+def jump(img, hfr: Optional[float]) -> float:
+    """How far the stars jumped part way through the frame, in its own pixels; 0 when they didn't. The
+    method is the Star Adventurer controller's tail_px, made to allow for the size of the stars."""
+    R = JUMP_REACH
+    if min(img.shape) < 6 * R:
+        return 0.0
+    a = _bin2(img.astype(np.float32)) / 4
+    a -= _box_mean(a, 41)
+    noise = 1.4826 * max(0.25, float(np.median(np.abs(a[::4, ::4]))))
+    y, x = np.nonzero((a > 8 * noise) & (a == _highest(a, 7)))
+    keep = (y > R) & (x > R) & (y < a.shape[0] - R - 1) & (x < a.shape[1] - R - 1)
+    y, x = y[keep], x[keep]
+    top = a[y, x]
+    beside = sum(a[y + i, x + j] for i in (-1, 0, 1) for j in (-1, 0, 1)) - top
+    keep = beside > 0.8 * top                             # a hot pixel has nothing round it
+    y, x, top = y[keep], x[keep], top[keep]
+    if len(y) < TRAIL_STARS:
+        return 0.0
+    pick = np.argsort(-top)[:JUMP_STARS]
+    each = np.sort(np.stack([np.clip(a[y[i] - R:y[i] + R + 1, x[i] - R:x[i] + R + 1] / top[i], -1, 1) for i in pick]), axis=0)
+    drop = int(0.3 * len(pick))                            # a few stars' neighbours, or a satellite, mustn't count
+    mean = _box_mean(each[drop:len(pick) - drop].mean(0), 3)
+    yy, xx = np.mgrid[-R:R + 1, -R:R + 1]
+    away = np.hypot(yy, xx)
+    ring = (away >= max(5.0, 1 + 1.25 * (hfr or 0))) & (away <= R)      # clear of the star itself
+    sky = float(np.median(mean[ring]))
+    spread = 1.4826 * float(np.median(np.abs(mean[ring] - sky)))
+    k = int(np.argmax(np.where(ring, mean, -np.inf)))
+    light = float(mean.flat[k]) - sky
+    if light < JUMP_LIGHT or light < JUMP_SNR * max(spread, 1e-6):
+        return 0.0
+    return round(2 * float(away.flat[k]), 1)
+
+
 def measure_file(path: str) -> Measure:
     head, img = read_fits(path)
     bits = int(head.get("BITPIX", 16))
     sat = float(2 ** bits - 1) if bits > 0 else float(np.max(img))
     m = measure(img, bayer=bool(head.get("BAYERPAT")), saturation=sat)
+    m.jump = jump(img, m.hfr)
     m.background, m.noise = round(m.background, 1), round(m.noise, 1)
     return m
 
 
 # --- grading a session folder -------------------------------------------------------------------
 
-FIELDS = ["file", "date_obs", "filter", "exposure_s", "stars", "hfr", "shape", "trail", "background",
+FIELDS = ["file", "date_obs", "filter", "exposure_s", "stars", "hfr", "shape", "trail", "jump", "background",
           "flag", "reason"]
 
 
@@ -225,6 +286,7 @@ class Row:
     hfr: Optional[float] = None
     shape: Optional[float] = None
     trail: Optional[float] = None        # None: graded by a version before this was measured
+    jump: Optional[float] = None         # likewise
     background: Optional[float] = None
     flag: str = ""
     reason: str = ""
@@ -259,7 +321,7 @@ def load_grades(folder: str, store: Optional[str] = None) -> Dict[str, Row]:
                 if not d.get("file"):
                     continue
                 r = Row(d["file"], d.get("date_obs", ""), d.get("filter", ""), d.get("exposure_s", ""))
-                for k in ("hfr", "shape", "trail", "background"):
+                for k in ("hfr", "shape", "trail", "jump", "background"):
                     setattr(r, k, _num(d.get(k)))
                 r.stars = _num(d.get("stars"), int)
                 r.flag, r.reason = d.get("flag", ""), d.get("reason", "")
@@ -286,8 +348,8 @@ def flag_group(rows: List[Row]):
         r.flag, r.reason = "", ""
     if len(rows) < MIN_GROUP:
         for r in rows:
-            if (r.trail or 0) >= TRAILED:
-                r.flag, r.reason = "check", "trailed"
+            if r.jump or (r.trail or 0) >= TRAILED:
+                r.flag, r.reason = "check", JUMPED if r.jump else "trailed"
         return
     counts = [r.stars for r in rows if r.stars is not None]
     s_ref = float(np.percentile(counts, 80)) if counts else None     # the clearer frames
@@ -307,7 +369,9 @@ def flag_group(rows: List[Row]):
             trailed = (r.trail or 0) >= TRAILED or (
                 e_med and r.shape is not None and r.shape > max(e_med + 4 * (e_sd or 0), e_med + 0.15))
             soft = h_med and r.hfr is not None and r.hfr > max(h_med + 4 * (h_sd or 0), 1.25 * h_med)
-            if trailed:
+            if r.jump:
+                why.append(JUMPED)
+            elif trailed:
                 why.append("trailed")
             elif soft:
                 why.append("soft stars")
@@ -371,7 +435,7 @@ def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
         if not _is_light(name):
             continue
         r = old.get(name)
-        if r is None or r.stars is None or r.trail is None:
+        if r is None or r.stars is None or r.trail is None or r.jump is None:
             if stop():
                 if r is not None:
                     rows.append(r)                        # keep the grades it had
@@ -385,6 +449,7 @@ def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
                 r.date_obs, r.filter = head.get("DATE-OBS", ""), head.get("FILTER", "")
                 r.exposure_s = head.get("EXPTIME", head.get("EXPOSURE", ""))
                 r.stars, r.hfr, r.shape, r.trail = m.stars, m.hfr, m.shape, m.trail
+                r.jump = jump(img, m.hfr)
                 r.background = round(m.background, 1)
                 out.measured += 1
                 measured()
