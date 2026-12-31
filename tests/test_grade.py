@@ -57,6 +57,21 @@ class Measure(unittest.TestCase):
         self.assertLess(round_.shape, 1.3)
         self.assertGreater(trailed.shape, 1.6)
 
+    def test_trailing_is_stretch_in_one_direction(self):
+        self.assertLess(grade.measure(star_field(sigma=1.8)).trail, 1.05)
+        self.assertGreater(grade.measure(star_field(sigma=1.8, stretch=1.25)).trail, grade.TRAILED)
+
+    def test_stretch_in_all_directions_is_not_trailing(self):
+        # Tilt or coma: each star is long, but the left half one way and the right half the other.
+        a, b = star_field(sigma=1.8, stretch=1.4), star_field(sigma=1.8, stretch=1.4, w=400, h=600).T
+        both = np.concatenate([a, b], axis=1)
+        m = grade.measure(both)
+        self.assertGreater(m.shape, 1.2)
+        self.assertLess(m.trail, grade.SLIGHT)
+
+    def test_too_few_stars_cannot_tell(self):
+        self.assertEqual(grade.measure(star_field(n=20, stretch=1.4)).trail, 0)
+
     def test_cloud_loses_stars(self):
         clear = grade.measure(star_field())
         cloud = grade.measure(star_field(flux=15.0, sky=1300.0))
@@ -84,6 +99,27 @@ class Flagging(unittest.TestCase):
         grade.flag_group(rows)
         got = {r.file: r.reason for r in rows if r.flag}
         self.assertEqual(got, {"f1": "cloud", "f2": "trailed", "f3": "soft stars"})
+
+    def test_a_whole_night_trailed_is_flagged(self):
+        rows = self.rows()
+        for r in rows:
+            r.trail = 1.2                       # all alike, so comparing them shows nothing
+        grade.flag_group(rows)
+        self.assertEqual({r.reason for r in rows}, {"trailed"})
+
+    def test_slightly_trailed_night_is_noted_not_flagged(self):
+        rows = self.rows()
+        for r in rows:
+            r.trail = 1.12
+        grade.flag_group(rows)
+        self.assertEqual([r for r in rows if r.flag], [])
+        self.assertTrue(grade.slightly_trailed(rows))
+        for r in rows:
+            r.trail = 1.05
+        self.assertFalse(grade.slightly_trailed(rows))
+        for r in rows:
+            r.trail = None                      # graded by an older version
+        self.assertFalse(grade.slightly_trailed(rows))
 
     def test_small_groups_are_not_flagged(self):
         rows = self.rows(4)
@@ -124,9 +160,33 @@ class Folder(unittest.TestCase):
             self.assertEqual((r.stars, r.hfr, r.flag, r.reason), (500, 3.1, "check", "cloud"))
             self.assertEqual(grade.report(d)["check"], 1)
             write_fits(os.path.join(d, "Light_a.fit"), star_field(n=5, w=100, h=100))
-            self.assertEqual(grade.grade_folder(d).measured, 0)             # not measured again
+            self.assertEqual(grade.grade_folder(d).measured, 1)             # once more, for its trailing
+            self.assertEqual(grade.grade_folder(d).measured, 0)
             with open(os.path.join(d, grade.GRADES_FILE)) as f:
                 self.assertNotIn("rms_total", f.readline())
+
+    def test_grades_from_before_trailing_are_measured_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            for i in range(6):
+                write_fits(os.path.join(d, f"Light_{i}.fit"), star_field(sigma=1.8, stretch=1.25, seed=i))
+            grade.grade_folder(d)
+            old = grade.load_grades(d)
+            for r in old.values():
+                r.trail, r.flag, r.reason = None, "", ""
+            grade.write_grades(d, list(old.values()))
+            g = grade.grade_folder(d, stop=lambda: True)          # stopped: the old grades stay
+            self.assertEqual((g.measured, g.frames), (0, 6))
+            real = grade.read_fits
+            grade.read_fits = lambda p: 1 / 0                     # can't be read just now: likewise
+            try:
+                self.assertEqual(grade.grade_folder(d).measured, 0)
+            finally:
+                grade.read_fits = real
+            self.assertTrue(all(r.stars for r in grade.load_grades(d).values()))
+            g = grade.grade_folder(d)
+            self.assertEqual((g.measured, len(g.flagged)), (6, 6))
+            self.assertEqual(g.slight, [""])
+            self.assertEqual(grade.grade_folder(d).measured, 0)
 
     def test_unreadable_frame_is_listed_not_fatal(self):
         with tempfile.TemporaryDirectory() as d:
@@ -204,6 +264,17 @@ class ByHand(unittest.TestCase):
             self.assertIn("window.ASD_STATIC", html)
             self.assertIn("data:image/png;base64,", html)            # the flagged frame's preview
             self.assertNotIn('src="/icon.svg"', html)
+
+
+class SummaryLine(unittest.TestCase):
+    def test_says_when_a_set_is_slightly_trailed(self):
+        from asd import engine
+        res = engine.Result(result="ok", title="")
+        res.graded, res.slight = 10, ["M 31/2026-12-30/Ha"]
+        self.assertEqual(engine.grade_line(res), "Graded 10 frames: none to check. "
+                         "Stars slightly trailed all through M 31/2026-12-30/Ha.")
+        res.slight = []
+        self.assertEqual(engine.grade_line(res), "Graded 10 frames: all look fine.")
 
 
 class Alerts(unittest.TestCase):

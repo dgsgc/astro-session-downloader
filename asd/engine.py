@@ -78,6 +78,7 @@ class Result:
     low_space: List[str] = field(default_factory=list)   # devices running out of space
     graded: int = 0                                      # light frames measured this run
     flagged: List[dict] = field(default_factory=list)    # {"folder", "file", "reason"} to look at
+    slight: List[str] = field(default_factory=list)      # folders whose stars are all slightly trailed
     report: str = ""                                     # the stand-alone Frame quality page saved
 
     def to_dict(self) -> dict:
@@ -503,6 +504,9 @@ class Run:
                 self.res.flagged.append({"folder": shown, "file": r.file, "reason": r.reason})
                 self.info(f"Check: {shown}/{r.file} ({r.reason})")
             self.info(f"Graded {shown}: {g.frames} frames, {len(g.flagged)} to check")
+            if g.slight:
+                self.res.slight.append(shown)
+                self.info(f"Stars slightly trailed all through {shown}")
         try:
             grade.note_graded(self.state_dir, done, time.time())
             if self.res.graded:
@@ -516,14 +520,15 @@ class Run:
 
 
 def grade_line(res: "Result") -> str:
+    slight = f" Stars slightly trailed all through {', '.join(res.slight)}." if res.slight else ""
     if not res.flagged:
-        return f"Graded {res.graded} frames: all look fine."
+        return f"Graded {res.graded} frames: " + (f"none to check.{slight}" if slight else "all look fine.")
     why: Dict[str, int] = {}
     for f in res.flagged:
         for w in f["reason"].split(", "):
             why[w] = why.get(w, 0) + 1
     parts = ", ".join(f"{n} {w}" for w, n in sorted(why.items(), key=lambda x: -x[1]))
-    return f"Graded {res.graded} frames: {len(res.flagged)} to check ({parts}). See Frame quality in the app."
+    return f"Graded {res.graded} frames: {len(res.flagged)} to check ({parts}).{slight} See Frame quality in the app."
 
 
 class _Stop(Exception):

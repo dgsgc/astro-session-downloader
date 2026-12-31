@@ -31,12 +31,12 @@ button, .button { font: inherit; color: var(--text); background: var(--btn); bor
 button:hover, .button:hover { border-color: var(--muted); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-.layout { display: grid; grid-template-columns: 260px 1fr; gap: 20px; padding-top: 18px; padding-bottom: 40px; }
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; padding-top: 18px; padding-bottom: 40px; }
 @media (max-width: 560px) {
   header h1 { flex-basis: 100%; } header h1 small { display: none; }
   header .actions { width: 100%; flex-wrap: nowrap; } header .actions > * { flex: 1 1 auto; padding: 7px 10px; font-size: 14px; }
 }
-@media (max-width: 820px) { .layout { grid-template-columns: 1fr; } #sessions { max-height: 220px; } }
+@media (max-width: 820px) { .layout { grid-template-columns: minmax(0, 1fr); } #sessions { max-height: 220px; } }
 #sessions { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 110px); overflow: auto; position: sticky; top: 12px; align-self: start; }
 .sess { display: block; flex: none; text-align: left; font-weight: 400; background: var(--row); border: 1px solid transparent; border-radius: 12px; padding: 9px 12px; }
 .sess.on { border-color: var(--accent); }
@@ -198,7 +198,7 @@ async function load(pick) {
       const nights = f.nights && f.nights.length > 1 ? `${f.nights.length} nights` : (f.nights && f.nights[0] ? day(new Date(f.nights[0] + "T12:00:00")) : "");
       return `<button class="sess" data-i="${i}">${f.kind === "manual" ? `<span class="kind">Graded by hand</span>` : ""}<b>${esc(l.main)}</b>
         <span>${esc([l.sub, nights, f.frames + " frames"].filter(Boolean).join(" · "))}</span>
-        ${f.check ? `<span class="chip">⚠ ${f.check} to check</span>` : `<span class="chip ok">✓ all fine</span>`}</button>`;
+        ${f.check ? `<span class="chip">⚠ ${f.check} to check</span>` : f.trailed ? `<span class="chip">slightly trailed</span>` : `<span class="chip ok">✓ all fine</span>`}</button>`;
     }).join("");
     nav.querySelectorAll(".sess").forEach(b => b.onclick = () => show(sessions[b.dataset.i].key));
     const want = pick || new URLSearchParams(location.search).get("key") || (STATIC && STATIC.first);
@@ -255,13 +255,14 @@ async function show(key) {
       </div>`; }).join("")}</div>
       <p class="note">Nothing has been deleted or moved. Leave these out when you stack, or keep them if they look fine to you.</p></section>`;
   } else {
-    h += `<section><h2>To check</h2><p>✓ Every frame here looks like the rest of its night.</p></section>`;
+    h += `<section><h2>To check</h2><p>✓ No single frame stands out${rep.groups.some(g => g.trailed) ? ", but see the note on trailing below" : ""}.</p></section>`;
   }
 
   rep.groups.forEach((g, gi) => {
     const f = FILTERS[g.filter] || g.filter;
     h += `<section><div class="group-head"><strong>${esc(f || "No filter")}</strong>
       <span>${esc([nightName(g.night), g.exposure_s ? fmt(g.exposure_s) + " s" : "", g.rows.length + " frames", g.rows.length < 5 ? "too few to compare" : ""].filter(Boolean).join(" · "))}</span></div>
+      ${g.trailed ? `<p class="note"><span class="chip">slightly trailed</span> The stars in most of these frames are stretched a little, all in the same direction (usually ${fmt(g.median.trail, 2)}; 1 is none). Worth a look at the guiding, balance or cables. Frames from 1.15 up are flagged.</p>` : ""}
       <div class="charts">
         ${chart(gi, "stars", "Stars", 0)}
         ${chart(gi, "hfr", "HFR (px): lower is sharper", 2)}
@@ -269,13 +270,13 @@ async function show(key) {
   });
 
   h += `<section><details><summary>All ${rows.length} frames</summary><div class="tablewrap"><table>
-    <tr><th class="l">Time</th><th class="l">Filter</th><th>Stars</th><th>HFR</th><th>Shape</th><th>Sky</th><th class="l">Check</th><th class="l">File</th></tr>
+    <tr><th class="l">Time</th><th class="l">Filter</th><th>Stars</th><th>HFR</th><th>Shape</th><th>Trailing</th><th>Sky</th><th class="l">Check</th><th class="l">File</th></tr>
     ${rows.slice().sort((a, b) => (a.date_obs || "").localeCompare(b.date_obs || "")).map(r => `<tr class="${r.flag ? "check" : ""}">
       <td>${esc((nights.length > 1 ? day(when(r.date_obs)) + " " : "") + hm(when(r.date_obs)))}</td><td class="l">${esc(FILTERS[r.filter] || r.filter)}</td><td>${fmt(r.stars)}</td><td>${fmt(r.hfr, 2)}</td>
-      <td>${fmt(r.shape, 2)}</td><td>${fmt(r.background)}</td>
+      <td>${fmt(r.shape, 2)}</td><td>${r.trail ? fmt(r.trail, 2) : "–"}</td><td>${fmt(r.background)}</td>
       <td class="l">${r.flag ? "⚠ " + esc(r.reason) : ""}</td><td class="l">${esc(r.file)}</td></tr>`).join("")}
     </table></div></details>
-    <p class="note">Shape is how round the stars are: 1 is round, higher means trailed. Each frame is compared with the others of the same night, filter and exposure.</p></section>`;
+    <p class="note">Shape is how round each star is by itself: 1 is round. Trailing is how far the stars are all stretched the same way: 1 is none, and 1.15 or more is flagged. The other figures are compared with the same night, filter and exposure.</p></section>`;
   main.innerHTML = h;
 
   viewList = flagged;
@@ -298,6 +299,7 @@ function nums(r) {
   const m = r.g.median, bits = [];
   bits.push(`${fmt(r.stars)} stars <span style="color:var(--muted)">(usual ${fmt(m.stars)})</span>`);
   bits.push(`HFR ${fmt(r.hfr, 2)} <span style="color:var(--muted)">(${fmt(m.hfr, 2)})</span>`);
+  if (r.trail && /trailed/.test(r.reason)) bits.push(`trailing ${fmt(r.trail, 2)} <span style="color:var(--muted)">(1 is none)</span>`);
   return bits.join(" · ");
 }
 

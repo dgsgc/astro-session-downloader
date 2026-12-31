@@ -100,7 +100,8 @@ def main(argv=None) -> int:
         for s in grade.sessions(state_dir, root):
             if s["key"] not in res["keys"]:
                 continue
-            print(f"\n{s['title']}: {s['frames']} frames, " + (f"{s['check']} to check" if s["check"] else "all look fine"))
+            print(f"\n{s['title']}: {s['frames']} frames, " + (f"{s['check']} to check" if s["check"] else "none to check" if s["trailed"] else "all look fine")
+                  + (" (stars slightly trailed all through)" if s["trailed"] else ""))
             folder, store = grade.resolve(state_dir, root, s["key"])
             for r in sorted(grade.load_grades(folder, store).values(), key=lambda r: r.date_obs):
                 if r.flag:

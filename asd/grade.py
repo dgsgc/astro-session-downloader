@@ -27,6 +27,11 @@ MIN_GROUP = 5                 # fewer frames than this of one target/filter/expo
 SNR = 5.0                     # a star peaks this many noise levels above the sky
 BOX = 7                       # half-size of the box round each star, in binned pixels
 MAX_STARS = 400               # HFR and shape from the brightest unsaturated stars, at most this many
+# Trailing: how far the stars are stretched the same way across the whole frame (1 = not at all). Tilt,
+# coma and noise stretch stars too, but not all in one direction, so good frames stay under about 1.08.
+TRAILED = 1.15                # flag the frame, whatever the rest of its night looks like
+SLIGHT = 1.10                 # say so about the whole set when its usual figure is this high
+TRAIL_STARS = 50              # fewer measured stars than this can't tell
 
 
 HOT = 0.75                    # a "star" with this much of its light in one pixel is a hot pixel
@@ -123,7 +128,8 @@ def _noise(sample):
 class Measure:
     stars: int = 0
     hfr: Optional[float] = None          # median, in the frame's own pixels
-    shape: Optional[float] = None        # median elongation: 1 round, higher is trailed
+    shape: Optional[float] = None        # median elongation: 1 round, higher is longer
+    trail: float = 0.0                   # stretch the stars share in one direction: 1 none; 0 can't tell
     background: float = 0.0              # median sky, ADU
     noise: float = 0.0
 
@@ -164,7 +170,7 @@ def measure(img, bayer: bool = False, saturation: float = 65535.0) -> Measure:
     # Peaks map, to skip stars with a neighbour bright enough to spoil their box.
     peaks = np.zeros(r.shape, dtype=np.float32)
     peaks[ys, xs] = r[ys, xs]
-    hfrs, shapes = [], []
+    hfrs, shapes, ways = [], [], []
     for k in pick:
         y, x = ys[k], xs[k]
         near = peaks[y - BOX:y + BOX + 1, x - BOX:x + BOX + 1]
@@ -183,10 +189,14 @@ def measure(img, bayer: bool = False, saturation: float = 65535.0) -> Measure:
         l1, l2 = (a + c) / 2 + d, (a + c) / 2 - d
         if l2 > 0:
             shapes.append(float(np.sqrt(l1 / l2)))
+            ways.append(((a - c) / (a + c), 2 * bxy / (a + c)))
     if hfrs:
         m.hfr = round(2 * float(np.median(hfrs)), 2)     # back to the frame's own pixels
     if shapes:
         m.shape = round(float(np.median(shapes)), 2)
+    if len(ways) >= TRAIL_STARS:
+        e = float(np.hypot(*np.median(np.asarray(ways), axis=0)))    # stretches in different directions cancel out
+        m.trail = round(float(np.sqrt((1 + e) / (1 - e))), 2)
     return m
 
 
@@ -201,7 +211,7 @@ def measure_file(path: str) -> Measure:
 
 # --- grading a session folder -------------------------------------------------------------------
 
-FIELDS = ["file", "date_obs", "filter", "exposure_s", "stars", "hfr", "shape", "background",
+FIELDS = ["file", "date_obs", "filter", "exposure_s", "stars", "hfr", "shape", "trail", "background",
           "flag", "reason"]
 
 
@@ -214,6 +224,7 @@ class Row:
     stars: Optional[int] = None
     hfr: Optional[float] = None
     shape: Optional[float] = None
+    trail: Optional[float] = None        # None: graded by a version before this was measured
     background: Optional[float] = None
     flag: str = ""
     reason: str = ""
@@ -248,7 +259,7 @@ def load_grades(folder: str, store: Optional[str] = None) -> Dict[str, Row]:
                 if not d.get("file"):
                     continue
                 r = Row(d["file"], d.get("date_obs", ""), d.get("filter", ""), d.get("exposure_s", ""))
-                for k in ("hfr", "shape", "background"):
+                for k in ("hfr", "shape", "trail", "background"):
                     setattr(r, k, _num(d.get(k)))
                 r.stars = _num(d.get("stars"), int)
                 r.flag, r.reason = d.get("flag", ""), d.get("reason", "")
@@ -269,10 +280,14 @@ def _robust(vals):
 
 
 def flag_group(rows: List[Row]):
-    """Mark the outliers in one group (same filter and exposure, one session folder)."""
+    """Mark the frames to check in one group (same filter and exposure, one session folder): trailed
+    ones on their own figure, the rest by comparing them with the group."""
     for r in rows:
         r.flag, r.reason = "", ""
     if len(rows) < MIN_GROUP:
+        for r in rows:
+            if (r.trail or 0) >= TRAILED:
+                r.flag, r.reason = "check", "trailed"
         return
     counts = [r.stars for r in rows if r.stars is not None]
     s_ref = float(np.percentile(counts, 80)) if counts else None     # the clearer frames
@@ -289,7 +304,8 @@ def flag_group(rows: List[Row]):
         elif bright:
             why.append("bright sky")
         if not few:
-            trailed = e_med and r.shape is not None and r.shape > max(e_med + 4 * (e_sd or 0), e_med + 0.15)
+            trailed = (r.trail or 0) >= TRAILED or (
+                e_med and r.shape is not None and r.shape > max(e_med + 4 * (e_sd or 0), e_med + 0.15))
             soft = h_med and r.hfr is not None and r.hfr > max(h_med + 4 * (h_sd or 0), 1.25 * h_med)
             if trailed:
                 why.append("trailed")
@@ -299,6 +315,12 @@ def flag_group(rows: List[Row]):
             why = ["couldn't measure"]
         if why:
             r.flag, r.reason = "check", ", ".join(why)
+
+
+def slightly_trailed(rows: List[Row]) -> bool:
+    """Is the whole group a little trailed? (Its frames look alike, so comparing them wouldn't show it.)"""
+    vals = [r.trail for r in rows if r.trail]
+    return len(vals) >= MIN_GROUP and float(np.median(vals)) >= SLIGHT
 
 
 def write_grades(folder: str, rows: List[Row], store: Optional[str] = None):
@@ -330,6 +352,7 @@ class FolderGrades:
     measured: int = 0
     frames: int = 0
     flagged: List[Row] = field(default_factory=list)
+    slight: List[str] = field(default_factory=list)       # filters whose whole set is slightly trailed
 
 
 def _is_light(name: str) -> bool:
@@ -348,10 +371,12 @@ def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
         if not _is_light(name):
             continue
         r = old.get(name)
-        if r is None or r.stars is None:
+        if r is None or r.stars is None or r.trail is None:
             if stop():
-                break
-            r = Row(name)
+                if r is not None:
+                    rows.append(r)                        # keep the grades it had
+                continue
+            before, r = r, Row(name)
             try:
                 head, img = read_fits(os.path.join(folder, name))
                 bits = int(head.get("BITPIX", 16))
@@ -359,14 +384,18 @@ def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
                             saturation=float(2 ** bits - 1) if bits > 0 else float(np.max(img)))
                 r.date_obs, r.filter = head.get("DATE-OBS", ""), head.get("FILTER", "")
                 r.exposure_s = head.get("EXPTIME", head.get("EXPOSURE", ""))
-                r.stars, r.hfr, r.shape, r.background = m.stars, m.hfr, m.shape, round(m.background, 1)
+                r.stars, r.hfr, r.shape, r.trail = m.stars, m.hfr, m.shape, m.trail
+                r.background = round(m.background, 1)
                 out.measured += 1
                 measured()
             except Exception as e:
                 log.warning("couldn't measure %s: %s", name, e)
+                r = before or r                           # keep the grades it had
         rows.append(r)
     for g in _groups(rows).values():
         flag_group(g)
+        if slightly_trailed(g) and g[0].filter not in out.slight:
+            out.slight.append(g[0].filter)
     out.frames = len(rows)
     out.flagged = [r for r in rows if r.flag]
     if any(r.stars is not None for r in rows):            # nothing measurable: no file
@@ -421,7 +450,8 @@ def _write_json(path: str, obj):
 def _counts(folder, store=None):
     rows = load_grades(folder, store)
     nights = sorted({night_of(r.date_obs) for r in rows.values()} - {""})
-    return len(rows), sum(1 for r in rows.values() if r.flag), nights
+    slight = any(slightly_trailed(g) for g in _groups(list(rows.values())).values())
+    return len(rows), sum(1 for r in rows.values() if r.flag), nights, slight
 
 
 def sessions(state_dir: str, root: str) -> List[dict]:
@@ -433,20 +463,20 @@ def sessions(state_dir: str, root: str) -> List[dict]:
         folder = inside(root, rel) if isinstance(rel, str) else None
         if not folder:
             continue
-        n, check, nights = _counts(folder)
+        n, check, nights, slight = _counts(folder)
         if n:
             out.append({"key": "d:" + rel, "title": rel, "when": d.get("when"), "frames": n, "check": check,
-                        "nights": nights, "kind": "download"})
+                        "nights": nights, "trailed": slight, "kind": "download"})
     for d in _read_json(os.path.join(state_dir, MANUAL_LIST)):
         if not isinstance(d.get("id"), str) or not isinstance(d.get("path"), str):
             continue
         store = os.path.join(state_dir, MANUAL_DIR, d["id"] + ".csv")
-        n, check, nights = _counts(d["path"], store)
+        n, check, nights, slight = _counts(d["path"], store)
         if n:
             top = d.get("top") or d["path"]
             title = os.path.relpath(d["path"], os.path.dirname(top.rstrip(os.sep)) or top).replace(os.sep, "/")
             out.append({"key": "m:" + d["id"], "title": title, "when": d.get("when"), "frames": n,
-                        "check": check, "nights": nights, "kind": "manual", "path": d["path"]})
+                        "check": check, "nights": nights, "trailed": slight, "kind": "manual", "path": d["path"]})
     out.sort(key=lambda x: -(x.get("when") or 0))
     return out
 
@@ -543,10 +573,10 @@ def report(folder: str, store: Optional[str] = None) -> dict:
     out = []
     for (night, filt, exp), rs in sorted(_groups(rows).items(), key=lambda kv: (kv[0][0], str(kv[0][1]))):
         med = {}
-        for k in ("stars", "hfr", "shape", "background"):
+        for k in ("stars", "hfr", "shape", "trail", "background"):
             m, _ = _robust(getattr(r, k) for r in rs)
             med[k] = None if m is None else round(m, 2)
-        out.append({"night": night, "filter": filt, "exposure_s": _num(exp), "median": med,
+        out.append({"night": night, "filter": filt, "exposure_s": _num(exp), "median": med, "trailed": slightly_trailed(rs),
                     "rows": [asdict(r) for r in rs]})
     return {"groups": out, "frames": len(rows), "check": sum(1 for r in rows if r.flag)}
 
