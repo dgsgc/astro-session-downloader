@@ -26,6 +26,7 @@ If Windows Firewall asks, the downloader only needs **Private networks**.
 | Open Settings and Status… | The settings and status in the app's own window (also a double-click on the icon). The same page opens in any browser at http://localhost:8090. |
 | Download Now | Starts a download straight away |
 | Open Download Folder | Your download folder in Explorer |
+| More → Latest Results… | How the last download went, with its grading. Clicking the alert after a download opens the same page. |
 | More → Show Log, Open Settings Folder, Website and Help | |
 | Start at Login | On by default |
 | Quit (No Downloads Until It's Started Again) | Stops the downloader until you start it again |
@@ -48,6 +49,7 @@ It downloads a standalone Python ([python-build-standalone](https://github.com/a
 | File | What it does |
 |---|---|
 | `asdwin/tray.py` | The tray icon, running the downloader's schedule and settings page in the same process |
+| `asdwin/alert.py` | The alert under the app's own name, and the link a click opens |
 | `asdwin/window.py` | The settings window: the page in Microsoft Edge WebView2 (part of Windows 10 and 11), via pywebview |
 | `build.ps1` | Builds the app folder and the installer |
 | `installer.iss` | The installer: per user, start at login, stops the app before an update or uninstall |

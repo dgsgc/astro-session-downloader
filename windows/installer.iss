@@ -47,6 +47,9 @@ Name: "{autoprograms}\Astro Session Downloader"; Filename: "{app}\python\pythonw
 [Registry]
 ; Start at login (the tray's "Start at Login" turns this off and on).
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Astro Session Downloader"; ValueData: """{app}\python\pythonw.exe"" -s -B -m asdwin.tray"; Flags: uninsdeletevalue
+; The app's name for alerts and the link they open: written by the tray (asdwin/alert.py), removed here.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\dgsgc.AstroSessionDownloader"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\astro-session-downloader"; Flags: dontcreatekey uninsdeletekey
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-s -B -m asdwin.tray"; WorkingDir: "{app}"; Description: "Start Astro Session Downloader"; Flags: postinstall nowait skipifsilent

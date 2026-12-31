@@ -42,6 +42,12 @@
         <desktop:Extension Category="windows.startupTask" Executable="Astro Session Downloader.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="AstroSessionDownloader" Enabled="true" DisplayName="Astro Session Downloader" />
         </desktop:Extension>
+        <!-- What a click on the app's alert opens (asdwin/alert.py). -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="astro-session-downloader">
+            <uap:DisplayName>Astro Session Downloader</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
       </Extensions>
     </Application>
   </Applications>

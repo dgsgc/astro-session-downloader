@@ -3,6 +3,7 @@
     pythonw -s -B -m asdwin.tray              the icon, the daily schedule and the settings page
                                               (shown in its own window: asdwin.window)
     pythonw -s -B -m asdwin.tray --uninstall  remove the login entry (the uninstaller runs this)
+    pythonw -s -B -m asdwin.tray --open <link>  what Windows runs when an alert is clicked (alert.py)
     python  -s -B -m asdwin.tray --check      build the menu once and exit (for tests)
 """
 
@@ -22,12 +23,14 @@ from asd import WEBSITE, __version__
 from asd import config as config_mod
 from asd.__main__ import _logging
 from asd.service import Service
+from asdwin import alert
 
 NAME = "Astro Session Downloader"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APP = Path(__file__).resolve().parents[2]          # ...\Astro Session Downloader (holds python\ and app\)
 PYTHONW = APP / "python" / "pythonw.exe"
 ICON = APP / "icon.ico"
+ALERT_ICON = APP / "alert-icon.png"
 DATA = Path(config_mod.default_dir())
 CONFIG = DATA / "config.toml"
 
@@ -157,6 +160,9 @@ class Tray:
             log.warning("couldn't open the settings window; using the browser", exc_info=True)
             webbrowser.open(self.url.rstrip("/") + path)
 
+    def open_results(self):
+        self.open_page("/frames?run=")
+
     def open_quality(self):
         self.open_page("/frames")
 
@@ -206,6 +212,7 @@ def build_menu(t: Tray, quit_fn):
         Item("Open Download Folder", do(t.open_download_folder), enabled=lambda _: bool(t.download_root)),
         Menu.SEPARATOR,
         Item("More", Menu(
+            Item("Latest Results…", do(t.open_results), visible=lambda _: t.set_up),
             Item("Frame Quality…", do(t.open_quality), visible=lambda _: t.set_up),
             Item("Show Log", do(t.show_log)),
             Item("Open Settings Folder", do(t.open_data)),
@@ -221,6 +228,14 @@ def build_menu(t: Tray, quit_fn):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    # First, and alone: a link can come from anywhere, so it must never reach the other options.
+    link = alert.asked(argv)
+    wanted = None
+    if link is not None:
+        wanted = alert.page(link)
+        if wanted is None:
+            return 1
+        argv = []
     if "--uninstall" in argv:
         set_at_login(False)
         return 0
@@ -240,7 +255,10 @@ def main(argv=None):
             port = config_mod.load(str(CONFIG)).web.port
         except Exception:
             pass
-        webbrowser.open(f"http://localhost:{port}")
+        if wanted:
+            Tray(None, port).open_page(wanted)
+        else:
+            webbrowser.open(f"http://localhost:{port}")
         return 0
 
     DATA.mkdir(parents=True, exist_ok=True)
@@ -262,6 +280,13 @@ def main(argv=None):
         except OSError:
             pass
 
+    try:
+        if not PACKAGE:
+            alert.register(PYTHONW, ALERT_ICON)
+        svc.alerts.show = lambda title, body, path: alert.show(title, body, path, PACKAGE)
+    except OSError:
+        log.warning("couldn't register the app's alerts: using the plain ones", exc_info=True)
+
     stop = threading.Event()
     threading.Thread(target=svc.scheduler_loop, args=(stop,), name="scheduler", daemon=True).start()
     t = Tray(svc, web.port)
@@ -280,8 +305,8 @@ def main(argv=None):
 
     def poll(icon):
         icon.visible = True
-        if first_run:
-            t.open_page()                       # first run: straight to the settings page
+        if first_run or wanted:
+            t.open_page("/" if first_run else wanted)       # first run: straight to the settings page
         while not stop.is_set():
             try:
                 icon.title = (NAME + ": " + t.status_line)[:127]

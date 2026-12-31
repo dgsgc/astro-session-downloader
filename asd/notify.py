@@ -4,6 +4,7 @@
 import json
 import logging
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -44,7 +45,7 @@ def desktop(title: str, body: str, report: str = ""):
                             "-e", "display notification (item 2 of argv) with title (item 1 of argv)",
                             "-e", "end run", title, body], capture_output=True, timeout=15)
         elif os.name == "nt":
-            _windows_toast(title, body, report)
+            windows_toast(title, body, pathlib.Path(report).as_uri() if report else "")
         elif shutil.which("notify-send"):
             subprocess.run(["notify-send", "--app-name=Astro Session Downloader", title, body],
                            capture_output=True, timeout=15)
@@ -52,32 +53,39 @@ def desktop(title: str, body: str, report: str = ""):
         log.warning("couldn't show a desktop alert: %s", e)
 
 
-def _windows_toast(title: str, body: str, report: str = ""):
-    """A Windows notification using only what ships with Windows 10 and 11."""
-    def esc(s):
-        return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                 .replace('"', "&quot;").replace("'", "''"))
-    ps = (
+# Windows only shows alerts from an app it knows; PowerShell's own ID always is one.
+POWERSHELL_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
+
+
+def _xml(s: str) -> str:
+    """Text for the alert's XML, inside a single-quoted PowerShell string. Every quote and anything
+    beyond plain ASCII becomes a number: PowerShell also ends a string at a curly quote."""
+    s = "".join(c for c in s if c in "\t\n" or ord(c) >= 32)
+    s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
+    return s.encode("ascii", "xmlcharrefreplace").decode()
+
+
+def toast_script(title: str, body: str, link: str = "", app_id: str = POWERSHELL_ID) -> str:
+    launch = f' activationType="protocol" launch="{_xml(link)}"' if link else ""
+    return (
+        "$ErrorActionPreference = 'Stop';"
         "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] > $null;"
         "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType=WindowsRuntime] > $null;"
         "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
-        f"$x.LoadXml('<toast{_launch(report, esc)}><visual><binding template=\"ToastGeneric\"><text>{esc(title)}</text>"
-        f"<text>{esc(body)}</text></binding></visual></toast>');"
+        f"$x.LoadXml('<toast{launch}><visual><binding template=\"ToastGeneric\"><text>{_xml(title)}</text>"
+        f"<text>{_xml(body)}</text></binding></visual></toast>');"
         "$t = [Windows.UI.Notifications.ToastNotification]::new($x);"
-        # Windows only shows toasts from a registered app; PowerShell's own ID always is.
-        "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
-        "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($t)"
+        f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{app_id}').Show($t)"
     )
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                   capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def _launch(report: str, esc) -> str:
-    """Clicking the Windows alert opens the Frame quality report."""
-    if not report:
-        return ""
-    import pathlib
-    return f' activationType="protocol" launch="{esc(pathlib.Path(report).as_uri())}"'
+def windows_toast(title: str, body: str, link: str = "", app_id: str = POWERSHELL_ID) -> bool:
+    """A Windows notification using only what ships with Windows 10 and 11. link: what a click opens."""
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", toast_script(title, body, link, app_id)],
+                       capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode:
+        log.warning("Windows didn't show the alert: %s", r.stderr.decode("utf-8", "replace").strip()[:300])
+    return r.returncode == 0
 
 
 def _header(s: str) -> str:

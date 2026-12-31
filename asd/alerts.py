@@ -1,6 +1,7 @@
-"""The alert on this computer, shown by the Mac app itself.
+"""The alert on this computer, shown by the Mac or Windows app itself.
 
-The downloader runs in the background and can't show an alert under the app's own name, but the
+On Windows the downloader runs inside the tray app, which shows the alert directly (Desk.show). On a
+Mac the downloader runs in the background and can't show an alert under the app's own name, but the
 menu bar app can. So the downloader holds each alert out for a moment (in /api/state, which the app
 reads every few seconds) and the app takes it. If nobody does, because the menu bar app isn't
 running or isn't allowed to show notifications, the plain macOS alert is shown instead.
@@ -68,6 +69,7 @@ class Desk:
         self.waiting: Optional[dict] = None
         self.taken = threading.Event()
         self.count = 0
+        self.show: Optional[Callable[[str, str, str], bool]] = None    # (title, body, page): the Windows tray's
 
     @staticmethod
     def app_installed() -> bool:
@@ -75,6 +77,14 @@ class Desk:
 
     def offer(self, res, plain: Callable[[], None]):
         """Hold the alert out for the app; plain() shows the ordinary one if the app doesn't take it."""
+        if self.show:
+            try:
+                if self.show(*text(res), link(res)):
+                    return
+            except Exception:
+                log.warning("the app couldn't show the alert: showing the plain one", exc_info=True)
+            plain()
+            return
         if not self.app_installed():
             plain()
             return

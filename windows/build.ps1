@@ -64,6 +64,7 @@ Get-ChildItem -Path $App -Recurse -Directory -Filter "__pycache__" | Remove-Item
 Set-Content -Path (Join-Path $Stage "python\Lib\site-packages\astro-session-downloader.pth") -Value "..\..\..\app" -Encoding ascii
 & $Py -m compileall -q $App | Out-Null
 Copy-Item (Join-Path $PSScriptRoot "icon.ico") (Join-Path $Stage "icon.ico")
+Copy-Item (Join-Path $PSScriptRoot "msix\Assets\Square150x150Logo.png") (Join-Path $Stage "alert-icon.png")    # beside the alerts
 Copy-Item (Join-Path $Root "config.example.toml") (Join-Path $Stage "config.example.toml")
 if (Test-Path (Join-Path $Root "LICENSE")) { Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Stage "LICENSE.txt") }
 if (Test-Path (Join-Path $Root "THIRD-PARTY-NOTICES.txt")) { Copy-Item (Join-Path $Root "THIRD-PARTY-NOTICES.txt") $Stage }

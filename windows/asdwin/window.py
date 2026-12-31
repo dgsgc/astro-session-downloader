@@ -12,15 +12,18 @@ remembers its size and place, and asks before closing with unsaved changes.
 import ctypes
 import json
 import sys
+import threading
 from pathlib import Path
 
 from asd import config as config_mod
+from asdwin.alert import APP_ID
 
 NAME = "Astro Session Downloader"
 APP = Path(__file__).resolve().parents[2]
 ICON = APP / "icon.ico"
 STATE = Path(config_mod.default_dir()) / "window.json"
-APP_ID = "dgsgc.AstroSessionDownloader"          # groups the window under its own taskbar icon
+GO = STATE.with_name("window-page.txt")          # the page an open window is asked to show
+GO_EVENT = "Local\\AstroSessionDownloaderWindowPage"
 
 user32 = ctypes.windll.user32
 
@@ -33,6 +36,21 @@ def bring_forward_existing() -> bool:
     user32.ShowWindow(hwnd, 9)                    # SW_RESTORE
     user32.SetForegroundWindow(hwnd)
     return True
+
+
+def go_event():
+    k = ctypes.windll.kernel32
+    k.CreateEventW.restype = ctypes.c_void_p
+    return ctypes.c_void_p(k.CreateEventW(None, False, False, GO_EVENT))
+
+
+def ask_open_window(path: str):
+    """Have the window that's already open show this page."""
+    try:
+        GO.write_text(path, encoding="utf-8")
+        ctypes.windll.kernel32.SetEvent(go_event())
+    except OSError:
+        pass
 
 
 def set_icon(hwnd: int):
@@ -82,6 +100,8 @@ def main(argv=None) -> int:
 
     ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\AstroSessionDownloaderWindow")
     if ctypes.windll.kernel32.GetLastError() == 183:             # already open
+        if path != "/":
+            ask_open_window(path)
         bring_forward_existing()
         return 0
     try:
@@ -107,6 +127,9 @@ def main(argv=None) -> int:
 
     def closing():
         save_place(window)
+        return leave("Close without saving?")
+
+    def leave(question: str) -> bool:
         if not api.dirty:
             return True
         MB_YESNO, MB_ICONWARNING, IDYES = 0x4, 0x30, 6
@@ -116,11 +139,25 @@ def main(argv=None) -> int:
         except Exception:
             pass
         answer = user32.MessageBoxW(hwnd, "You've changed some settings without saving them.\n\n"
-                                    "Close without saving?", NAME, MB_YESNO | MB_ICONWARNING)
+                                    + question, NAME, MB_YESNO | MB_ICONWARNING)
         return answer == IDYES
+
+    def follow():
+        """Another start of the app asked for a page (an alert was clicked)."""
+        event = go_event()
+        while ctypes.windll.kernel32.WaitForSingleObject(event, 0xFFFFFFFF) == 0:
+            try:
+                to = GO.read_text(encoding="utf-8")
+                GO.unlink()
+            except OSError:
+                continue
+            if to.startswith("/") and leave("Leave this page without saving?"):
+                api.dirty = False
+                window.load_url(f"http://localhost:{port}{to}")
 
     window.events.shown += shown
     window.events.closing += closing
+    threading.Thread(target=follow, name="follow", daemon=True).start()
     webview.start(gui="edgechromium", private_mode=True)
     return 0
 
