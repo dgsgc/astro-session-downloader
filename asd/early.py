@@ -144,6 +144,7 @@ class NightWatch:
             try:
                 src = self.opener(rig)
                 entries = sorted(src.walk())
+                busy = getattr(src, "busy", False)    # it says itself that a run is going
             except (NotConfigured, Offline):
                 rn.online, rn.note = False, "switched off"
                 continue
@@ -157,7 +158,7 @@ class NightWatch:
                     except Exception:
                         pass
             sig = hashlib.sha256(json.dumps(entries).encode()).hexdigest()
-            if rn.sig and sig != rn.sig:
+            if busy or rn.sig and sig != rn.sig:
                 if rn.last_change is None:
                     log.info("%s: new frames tonight", rig.name)
                 rn.last_change = t

@@ -13,7 +13,7 @@ HEAD = """Third-party notices for Astro Session Downloader
 
 Astro Session Downloader is MIT licensed (see LICENSE). Its apps bundle the software below, each
 under its own licence. Not every build has every package: the Windows tray and window packages
-(pystray, Pillow, pywebview and their helpers) are only in the Windows app.
+(pystray, pywebview and their helpers) are only in the Windows app.
 """
 
 

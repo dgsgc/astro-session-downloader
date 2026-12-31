@@ -381,7 +381,7 @@ function draw(rep, sess, top) {
       <td>${fmt(r.shape, 2)}</td><td>${r.trail ? fmt(r.trail, 2) : "–"}</td><td>${fmt(r.background)}</td>
       <td class="l">${r.flag ? "⚠ " + esc(r.reason) : ""}</td><td class="l">${esc(r.file)}</td></tr>`).join("")}
     </table></div></details>
-    <p class="note">Shape is how round each star is by itself: 1 is round. Trailing is how far the stars are all stretched the same way: 1 is none, and 1.15 or more is flagged. A frame where the stars jumped part way through, so each is printed twice, is flagged as a jump. The other figures are compared with the same night, filter and exposure.</p></section>`;
+    <p class="note">Shape is how round each star is by itself: 1 is round. Trailing is how far the stars are all stretched the same way: 1 is none, and 1.15 or more is flagged (1.2 for a DSLR's photos). A frame where the stars jumped part way through, so each is printed twice, is flagged as a jump. The other figures are compared with the same night, filter and exposure.</p></section>`;
   main.innerHTML = h;
 
   viewList = flagged;
@@ -473,7 +473,7 @@ function bindChart(svg) {
     xs.forEach((x, j) => { const d = Math.abs(X(x) - mx); if (d < bd) { bd = d; best = j; } });
     if (bd > 24) { tip.classList.add("hidden"); svg._pick = null; return; }
     const p = pts[best];
-    tip.innerHTML = `<div class="t">${esc(useTime ? hm(p.t) : day(p.t) + " " + hm(p.t))} · frame ${esc((p.r.file.match(/_(\d+)\.fits?$/i) || [])[1] || "")}</div>
+    tip.innerHTML = `<div class="t">${esc(useTime ? hm(p.t) : day(p.t) + " " + hm(p.t))} · frame ${esc((p.r.file.match(/_(\d+)\.(?:fits?|cr2)$/i) || [])[1] || "")}</div>
       <div>${fmt(p.v, dpv)} <span class="t">(usual ${fmt(med, dpv)})</span></div>
       ${p.r.flag ? `<div class="r">⚠ ${esc(p.r.reason)}</div>` : ""}<div class="t">Click to see it</div>`;
     tip.classList.remove("hidden");

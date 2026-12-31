@@ -26,7 +26,7 @@ class Rig:
     password: str = ""
     path: str = ""              # read from this folder instead (a share the computer already mounted)
     enabled: bool = True
-    device: str = "asiair"      # asiair, seestar, ekos or other (see devices.py)
+    device: str = "asiair"      # asiair, seestar, ekos, stc or other (see devices.py)
     folder: str = ""            # only read this folder inside the share (empty = all of it)
     since: str = ""             # leave frames from nights before this one (YYYY-MM-DD) on the device; empty = copy all
 
@@ -96,13 +96,17 @@ class Config:
 
     def problems(self) -> List[str]:
         """What still needs filling in before a download can run."""
+        from . import devices
         out = []
         if not self.download_root:
             out.append("Choose a download folder.")
         if not [r for r in self.rigs if r.enabled]:
             out.append("Add at least one ASIAIR or other device.")
         for r in self.rigs:
-            if r.enabled and not (r.path or (r.host and r.share)):
+            if r.enabled and devices.get(r.device).http:
+                if not r.host:
+                    out.append(f"{r.name}: needs an address.")
+            elif r.enabled and not (r.path or (r.host and r.share)):
                 out.append(f"{r.name}: needs an address and a share.")
         names = [r.name for r in self.rigs]
         if len(set(names)) != len(names):

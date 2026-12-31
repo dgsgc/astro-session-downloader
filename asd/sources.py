@@ -1,23 +1,33 @@
 """Reading frames from an ASIAIR (or another device: see devices.py, which decides which files count).
 
-Two kinds of source, with the same few methods:
+Three kinds of source, with the same few methods:
   SmbSource     talks to the ASIAIR's network share directly (SMB, the same as Windows file
                 sharing), with the smbprotocol package. Nothing is mounted, so it works the
                 same on Mac, Windows and Linux, needs no admin rights, and is read-only by
                 design: files are only ever opened for reading.
   FolderSource  reads a folder: a share the computer has already mounted, a USB drive taken
                 out of the ASIAIR, or the fake ASIAIRs in the tests.
+  StcSource     asks a Star Tracker Controller for the photos its camera took. They're on the
+                camera's own card; the controller hands them over one at a time and deletes nothing.
 """
 
+import http.client
+import json
+import logging
 import os
 import shutil
 import socket
-from typing import BinaryIO, Iterator, List, Optional, Tuple
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import BinaryIO, Dict, Iterator, List, Optional, Tuple
 
 from .config import Rig
 from . import devices, mdns
+from .frames import safe_name
 
 SMB_PORT = 445
+log = logging.getLogger(__name__)
 
 
 _NTLM_PATCHED = False
@@ -62,9 +72,9 @@ class OpenFailed(Exception):
 Entry = Tuple[str, int, float]     # relative path with / separators, size in bytes, modification time
 
 
-def host_online(host: str, timeout: float = 3.0) -> bool:
+def host_online(host: str, timeout: float = 3.0, port: int = SMB_PORT) -> bool:
     try:
-        with socket.create_connection((host, SMB_PORT), timeout=timeout):
+        with socket.create_connection((host, port), timeout=timeout):
             return True
     except OSError:
         return False
@@ -186,6 +196,75 @@ class SmbSource:
             pass
 
 
+class StcSource:
+    """A Star Tracker Controller: GET /frames lists the photos from its imaging runs, and
+    GET /file?folder=&name= fetches one. Paths here are made up as kind/target/folder/name, so
+    that devices.StarTracker can answer from the path alone, like every other device."""
+
+    LIST_S, FILE_S = 20, 300         # a RAW takes 15 to 20 s off a camera before the first byte arrives
+
+    def __init__(self, rig: Rig, address: str, port: int = 80):
+        self.base = f"http://{address}" + (f":{port}" if port != 80 else "")
+        self.label = f"{rig.host} (the camera's card)"
+        self.kind = devices.get(rig.device).kind
+        self.busy = False            # a run is going: its next photos are still to come
+        self._files: Dict[str, Tuple[str, str, float]] = {}
+        self._list()
+
+    def _get(self, path: str, timeout: float):
+        # Straight to the device: a proxy set on this computer can't reach it
+        return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(self.base + path, timeout=timeout)
+
+    def _list(self) -> List[Entry]:
+        try:
+            with self._get("/frames", self.LIST_S) as r:
+                got = json.load(r)
+            frames, camera = got["frames"], got.get("camera", True)
+            self.busy = bool(got.get("busy"))
+            out, files = [], {}
+            for f in frames:
+                folder, name = str(f["folder"]), str(f["name"])
+                size, when = int(f.get("size") or 0), float(f.get("time") or 0)
+                if size <= 0 or when <= 0 or name.startswith(".") or "/" in name or "\\" in name:
+                    log.warning("%s: left out %s (no size or time)", self.label, name)
+                    continue
+                rel = "/".join([str(f.get("kind") or "light").lower(), safe_name(str(f.get("target") or "")),
+                                *[p for p in folder.split("/") if p], name])
+                files[rel] = (folder, name, when)
+                out.append((rel, size, when))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise OpenFailed("its software is too old to share its photos: update the Star Tracker Controller")
+            raise OpenFailed(f"it answered with error {e.code}")
+        except (OSError, http.client.HTTPException) as e:
+            raise OpenFailed(f"it stopped answering ({e})")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise OpenFailed("it doesn't answer like a Star Tracker Controller (check the address)")
+        if files and not camera:
+            raise OpenFailed("its camera isn't connected: switch the camera on and check its USB cable")
+        self._files = files
+        return out
+
+    def walk(self, keep=None) -> Iterator[Entry]:
+        keep = keep or self.kind
+        for e in self._list():
+            if keep(e[0]):
+                yield e
+
+    def open(self, rel: str) -> BinaryIO:
+        folder, name, _ = self._files[rel]
+        return self._get("/file?" + urllib.parse.urlencode({"folder": folder, "name": name}), self.FILE_S)
+
+    def mtime(self, rel: str) -> Optional[float]:
+        return self._files[rel][2]
+
+    def free_bytes(self) -> Optional[int]:
+        return None
+
+    def close(self):
+        pass
+
+
 def listing(rig: Rig, limit: int = 20000) -> str:
     """Every file on the device (names, sizes and dates only; nothing is read from inside a file),
     with what each device type would make of it: for "Send a folder listing", so the frame rules
@@ -236,6 +315,15 @@ def _smb_reason(e: Exception) -> str:
 
 def open_source(rig: Rig):
     """Raises NotConfigured, Offline or OpenFailed."""
+    if devices.get(rig.device).http:
+        if not rig.host:
+            raise NotConfigured("no address")
+        host, _, port = rig.host.removeprefix("http://").rstrip("/").partition(":")
+        port = int(port) if port.isdigit() else 80
+        address = mdns.resolve(host)
+        if not host_online(address, port=port):
+            raise Offline(rig.host)
+        return StcSource(rig, address, port)
     if rig.path:
         if not os.path.isdir(rig.path):
             # A mounted share disappears when the ASIAIR is off.

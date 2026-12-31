@@ -81,13 +81,14 @@ That's all: from then on it copies new frames every morning at 08:00. If the com
 
 ## Other devices
 
-The ASIAIR is what the downloader was built and proven on. It can also read from other imaging computers that share their storage over the network (SMB, as Windows file sharing does). Pick the type under **Device**; each knows where that device keeps its frames and how it names them.
+The ASIAIR is what the downloader was built and proven on. It can also read from other imaging computers that share their storage over the network (SMB, as Windows file sharing does), and from a [Star Tracker Controller](https://astroimagingtools.com/star-tracker-controller/). Pick the type under **Device**; each knows where that device keeps its frames and how it names them.
 
 | Device | Status | What it copies | Notes |
 |---|---|---|---|
 | **ASIAIR** | Proven | Frames in Autorun and Plan's `Light` folders | Guest share **EMMC Images**. Early start can tell when the plan has ended. |
 | **Seestar** (S50, S30) | Testing | The single frames in `MyWorks/<target>_sub`, not the Seestar's stacked images | Turn on **Save each frame** in the Seestar app, and put the Seestar on your home Wi-Fi (station mode). Guest share **EMMC Images**. |
 | **StellarMate, Astroberry** (KStars/Ekos) | Testing | Ekos's `<target>/Light/<filter>/` folders, and `Flat` with **Also copy flats** | Needs the device's file-sharing username and password. **Find shares** tries the usual names. |
+| **Star Tracker Controller** (a DSLR on a star tracker) | Testing | The photos from its imaging runs (RAW), straight off the camera's card | No share or login, just its address. Leave the controller and the camera switched on, on your home Wi-Fi, until the copy is done: 15 to 20 seconds a photo. It waits for a run to end, and deletes nothing. |
 | **Other** | Testing | Every `.fit` and `.fits` frame, except darks, bias frames and stacked results | For any shared folder. The target is the folder a frame is in. |
 
 *Testing* means the rules come from each maker's documentation and users' reports, and pretend devices pass the tests, but nobody has run it against the real device yet. Please check the first download, and tell us how it went.

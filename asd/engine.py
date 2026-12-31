@@ -268,7 +268,7 @@ class Run:
                     self.warn(f"{rig.name}: skipped ({rr.note})")
                     continue
                 s = hashlib.sha256(json.dumps(entries).encode()).hexdigest()
-                if s != sig.get(rig.name):
+                if s != sig.get(rig.name) or getattr(src[rig.name], "busy", False):
                     sig[rig.name], since[rig.name], listing[rig.name] = s, self.now(), entries
                 if not entries or self.now() - since[rig.name] >= quiet:
                     rr.state = "ready"

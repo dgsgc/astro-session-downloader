@@ -46,6 +46,10 @@ HOT = 0.75                    # a "star" with this much of its light in one pixe
 HOT_BAYER = 0.88              # colour cameras: a red star can put most of its light in the red pixel
 
 
+GRADED_EXTS = (".fit", ".fits", ".cr2")
+TRAILED_PHOTO = 1.20          # a DSLR's photos are measured on a JPEG, which stretches faint stars a little by itself
+
+
 class NotAFrame(ValueError):
     pass
 
@@ -95,6 +99,47 @@ def read_fits(path: str):
     if bzero:
         img += bzero
     return head, img
+
+
+def read_cr2(path: str):
+    """(header like a FITS one, grey image, red image) for a Canon CR2, from the full-size JPEG that every
+    CR2 holds: decoding the raw data itself is far too slow in Python. Values are 0 to 255."""
+    import datetime as dt
+    import io
+    import struct
+    from PIL import Image
+    with open(path, "rb") as f:
+        d = f.read()
+    try:
+        e = {b"II": "<", b"MM": ">"}[d[:2]]
+
+        def tags(at):
+            n = struct.unpack_from(e + "H", d, at)[0]
+            return {t: v for t, _, _, v in (struct.unpack_from(e + "HHII", d, at + 2 + 12 * i) for i in range(n))}
+        main = tags(struct.unpack_from(e + "I", d, 4)[0])
+        exif = tags(main[0x8769])
+        secs, of = struct.unpack_from(e + "II", d, exif[0x829A])
+        taken = d[exif[0x9003]:exif[0x9003] + 19].decode("ascii")
+        with Image.open(io.BytesIO(d[main[0x111]:main[0x111] + main[0x117]]), formats=["JPEG"]) as im:
+            rgb = np.asarray(im.convert("RGB"))
+    except (KeyError, struct.error, OSError, UnicodeDecodeError) as err:
+        raise NotAFrame(f"not a CR2 this can read ({err})")
+    head = {"BITPIX": "8", "EXPTIME": f"{secs / (of or 1):.1f}"}
+    try:                                                 # the camera's clock is local time; DATE-OBS is UTC
+        t = dt.datetime.strptime(taken, "%Y:%m:%d %H:%M:%S").astimezone(dt.timezone.utc)
+        head["DATE-OBS"] = t.strftime("%Y-%m-%dT%H:%M:%S")
+    except (ValueError, OSError, OverflowError):
+        pass
+    return head, rgb.sum(axis=2, dtype=np.float32) / 3, rgb[:, :, 0].astype(np.float32)
+
+
+def read_image(path: str):
+    """(header, image, the image to look for jumps in). Red shows a jump best through a narrowband
+    filter on a colour camera, and as well as any without one."""
+    if path.lower().endswith(".cr2"):
+        return read_cr2(path)
+    head, img = read_fits(path)
+    return head, img, img
 
 
 def _bin2(img):
@@ -261,11 +306,11 @@ def jump(img, hfr: Optional[float]) -> float:
 
 
 def measure_file(path: str) -> Measure:
-    head, img = read_fits(path)
+    head, img, red = read_image(path)
     bits = int(head.get("BITPIX", 16))
     sat = float(2 ** bits - 1) if bits > 0 else float(np.max(img))
     m = measure(img, bayer=bool(head.get("BAYERPAT")), saturation=sat)
-    m.jump = jump(img, m.hfr)
+    m.jump = jump(red, m.hfr)
     m.background, m.noise = round(m.background, 1), round(m.noise, 1)
     return m
 
@@ -341,6 +386,10 @@ def _robust(vals):
     return med, float(1.4826 * np.median(np.abs(a - med)))
 
 
+def _trailed(r: Row) -> bool:
+    return (r.trail or 0) >= (TRAILED_PHOTO if r.file.lower().endswith(".cr2") else TRAILED)
+
+
 def flag_group(rows: List[Row]):
     """Mark the frames to check in one group (same filter and exposure, one session folder): trailed
     ones on their own figure, the rest by comparing them with the group."""
@@ -348,7 +397,7 @@ def flag_group(rows: List[Row]):
         r.flag, r.reason = "", ""
     if len(rows) < MIN_GROUP:
         for r in rows:
-            if r.jump or (r.trail or 0) >= TRAILED:
+            if r.jump or _trailed(r):
                 r.flag, r.reason = "check", JUMPED if r.jump else "trailed"
         return
     counts = [r.stars for r in rows if r.stars is not None]
@@ -366,7 +415,7 @@ def flag_group(rows: List[Row]):
         elif bright:
             why.append("bright sky")
         if not few:
-            trailed = (r.trail or 0) >= TRAILED or (
+            trailed = _trailed(r) or (
                 e_med and r.shape is not None and r.shape > max(e_med + 4 * (e_sd or 0), e_med + 0.15))
             soft = h_med and r.hfr is not None and r.hfr > max(h_med + 4 * (h_sd or 0), 1.25 * h_med)
             if r.jump:
@@ -419,9 +468,16 @@ class FolderGrades:
     slight: List[str] = field(default_factory=list)       # filters whose whole set is slightly trailed
 
 
+def _lights(folder: str, names) -> List[str]:
+    """The light frames among a folder's files. A DSLR's file names don't say what a photo is, but
+    folders called Darks, Flats or Bias do."""
+    calib = os.path.basename(os.path.normpath(folder)).lower().startswith(("dark", "flat", "bias", "offset"))
+    return [n for n in names if _is_light(n) and not (calib and n.lower().endswith(".cr2"))]
+
+
 def _is_light(name: str) -> bool:
     n = name.lower()
-    return n.endswith((".fit", ".fits")) and not n.startswith((".", "flat", "dark", "bias"))
+    return n.endswith(GRADED_EXTS) and not n.startswith((".", "flat", "dark", "bias"))
 
 
 def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
@@ -431,9 +487,7 @@ def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
     old = load_grades(folder, store)
     out = FolderGrades(folder)
     rows: List[Row] = []
-    for name in sorted(os.listdir(folder)):
-        if not _is_light(name):
-            continue
+    for name in sorted(_lights(folder, os.listdir(folder))):
         r = old.get(name)
         if r is None or r.stars is None or r.trail is None or r.jump is None:
             if stop():
@@ -442,14 +496,14 @@ def grade_folder(folder: str, stop=lambda: False, store: Optional[str] = None,
                 continue
             before, r = r, Row(name)
             try:
-                head, img = read_fits(os.path.join(folder, name))
+                head, img, red = read_image(os.path.join(folder, name))
                 bits = int(head.get("BITPIX", 16))
                 m = measure(img, bayer=bool(head.get("BAYERPAT")),
                             saturation=float(2 ** bits - 1) if bits > 0 else float(np.max(img)))
                 r.date_obs, r.filter = head.get("DATE-OBS", ""), head.get("FILTER", "")
                 r.exposure_s = head.get("EXPTIME", head.get("EXPOSURE", ""))
                 r.stars, r.hfr, r.shape, r.trail = m.stars, m.hfr, m.shape, m.trail
-                r.jump = jump(img, m.hfr)
+                r.jump = jump(red, m.hfr)
                 r.background = round(m.background, 1)
                 out.measured += 1
                 measured()
@@ -575,11 +629,11 @@ def grade_tree(top: str, state_dir: str, progress=lambda done, total, where: Non
     folders = []
     for dp, dn, fn in os.walk(top):
         dn[:] = sorted(d for d in dn if not d.startswith("."))
-        lights = [n for n in fn if _is_light(n)]
+        lights = _lights(dp, fn)
         if lights:
             folders.append((dp, len(lights)))
     if not folders:
-        raise ValueError("No light frames (.fit or .fits) in that folder or below it.")
+        raise ValueError("No light frames (.fit, .fits or .cr2) in that folder or below it.")
     os.makedirs(os.path.join(state_dir, MANUAL_DIR), exist_ok=True)
     total, done = sum(n for _, n in folders), 0
     index = _read_json(os.path.join(state_dir, MANUAL_LIST))
@@ -650,12 +704,14 @@ def preview_png(path: str, width: int = 960) -> bytes:
     """A small stretched grey PNG of a frame (standard library zlib, no image packages)."""
     import struct
     import zlib
-    head, img = read_fits(path)
+    head, img, _ = read_image(path)
     img = _bin2(img)
     step = max(1, int(np.ceil(img.shape[1] / width)))
     if step > 1:
         h, w = img.shape[0] // step * step, img.shape[1] // step * step
         img = img[:h, :w].reshape(h // step, step, w // step, step).mean(axis=(1, 3))
+    if path.lower().endswith(".cr2"):                  # a wide lens: sky glow and dark corners hide the stars
+        img = img - _box_mean(img, 301)
     med = float(np.median(img))
     sd = _noise(img - med)
     lo, hi = med - 2.5 * sd, float(np.percentile(img, 99.9))

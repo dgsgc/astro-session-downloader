@@ -435,7 +435,7 @@ class App:
         found = grade.resolve(self.svc.state_dir, self._root(), (q.get("key") or [""])[0])
         name = (q.get("file") or [""])[0]
         if not found or not name or "/" in name or "\\" in name or name.startswith(".") \
-                or not name.lower().endswith((".fit", ".fits")):
+                or not name.lower().endswith(grade.GRADED_EXTS):
             raise ValueError("not a frame")
         return grade.preview_png(os.path.join(found[0], name))
 

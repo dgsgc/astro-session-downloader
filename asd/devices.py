@@ -1,6 +1,6 @@
 """The kinds of imaging computer the downloader can read from, and how each one lays out its frames.
 
-Every device shares its storage over SMB (Windows file sharing); what differs is where the frames
+Every device but the Star Tracker Controller shares its storage over SMB (Windows file sharing); what differs is where the frames
 are, how they're named, and so which target, filter and night each one belongs to. Each device
 type answers three questions about a file (its path below the share, with / separators):
 
@@ -68,6 +68,7 @@ class Device:
     shares: List[str] = []     # share names to try when the system can't list them
     guest = True               # shares as guest (no username)
     plan_signal = False        # tells us when its plan ends (the ASIAIR's port 4400)
+    http = False               # talks to the device's own web address, not a network share
     tested = False             # run against the real device
     hint = ""                  # shown under the device type on the settings page
 
@@ -82,7 +83,7 @@ class Device:
 
     def info(self) -> dict:
         return {"key": self.key, "label": self.label, "share": self.share, "guest": self.guest,
-                "plan_signal": self.plan_signal, "tested": self.tested, "hint": self.hint}
+                "plan_signal": self.plan_signal, "http": self.http, "tested": self.tested, "hint": self.hint}
 
 
 class Asiair(Device):
@@ -196,6 +197,26 @@ class Ekos(Device):
         return ""
 
 
+class StarTracker(Device):
+    """Star Tracker Controller (astroimagingtools.com): a DSLR on a star tracker. Its photos stay on the
+    camera's card. sources.StcSource makes their paths: kind/target/folder on the card/IMG_1234.CR2."""
+    key, label, share = "stc", "Star Tracker Controller (DSLR)", ""
+    http = True
+    hint = ("Copies the photos from its imaging runs off the camera's card, and leaves them on the card. Leave the "
+            "controller and the camera switched on, on your home Wi-Fi, until the copy is done: about 15 to 20 "
+            "seconds a photo.")
+
+    def kind(self, rel):
+        k = rel.split("/", 1)[0]
+        return k if k in ("light", "flat", "darkflat") else None
+
+    def target(self, rel):
+        return rel.split("/")[1]
+
+    def filter(self, rel):
+        return ""
+
+
 class Generic(Device):
     """Any FITS frame that isn't a calibration frame or a stacked result. The target is the folder
     above a Light folder, or the folder the frame is in, or the name in the file name."""
@@ -235,7 +256,7 @@ class Generic(Device):
         return safe_name(m.group(1)) if m else "Unknown"
 
 
-DEVICES: Dict[str, Device] = {d.key: d for d in (Asiair(), Seestar(), Ekos(), Generic())}
+DEVICES: Dict[str, Device] = {d.key: d for d in (Asiair(), Seestar(), Ekos(), StarTracker(), Generic())}
 
 
 def get(key: str) -> Device:
